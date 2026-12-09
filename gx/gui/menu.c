@@ -1113,7 +1113,7 @@ static void prefmenu ()
 
 #ifdef HW_WUP
       case 15:   /*** Download Covers ***/
-        coverdl_run();
+        coverdl_run(m);
         break;
 
       case 16:   /*** Show All Files: every file in the ROM browser, or the game files of the system ***/
