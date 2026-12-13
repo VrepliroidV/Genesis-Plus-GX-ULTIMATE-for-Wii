@@ -2502,6 +2502,41 @@ static void update_ntsc(void)
 }
 #endif
 
+#ifdef HW_WUP
+/* the MANUAL adjustments: with a game, the window is over the game picture
+   made again with each value; without one, the window as before */
+static void ntsc_adjust(gui_menu *m, char *title, float *value, float min, float max)
+{
+  if (system_hw && !pico32x_active)
+  {
+    u16 st0 = m->arrows[0]->state;
+    u16 st1 = m->arrows[1]->state;
+    m->max_buttons = 0;
+    m->max_images = 0;
+    m->arrows[0]->state = 0;
+    m->arrows[1]->state = 0;
+    m->screenshot = 255;
+    strcpy(m->title,"");
+    GUI_OptionBox(m,wiiu_video_ntsc_refresh,title,(void *)value,0.01,min,max,0);
+    m->max_buttons = 4;
+    m->max_images = 6;
+    m->arrows[0]->state = st0;
+    m->arrows[1]->state = st1;
+    m->screenshot = 0;
+    strcpy(m->title,"Video Settings");
+  }
+  else
+  {
+    GUI_OptionBox(m,0,title,(void *)value,0.01,min,max,0);
+  }
+}
+#else
+static void ntsc_adjust(gui_menu *m, char *title, float *value, float min, float max)
+{
+  GUI_OptionBox(m,0,title,(void *)value,0.01,min,max,0);
+}
+#endif
+
 static void videomenu ()
 {
   u16 state[2];
@@ -2963,27 +2998,27 @@ static void videomenu ()
       }
 
       case VI_OFFSET+2: /*** NTSC Sharpness ***/
-        GUI_OptionBox(m,0,"NTSC Sharpness",(void *)&config.ntsc_sharpness,0.01,-1.0,1.0,0);
+        ntsc_adjust(m,"NTSC Sharpness",&config.ntsc_sharpness,-1.0,1.0);
         sprintf(items[VI_OFFSET+2].text, "NTSC Sharpness: %1.2f", config.ntsc_sharpness);
         break;
 
       case VI_OFFSET+3: /*** NTSC Resolution ***/
-        GUI_OptionBox(m,0,"NTSC Resolution",(void *)&config.ntsc_resolution,0.01,0.0,1.0,0);
+        ntsc_adjust(m,"NTSC Resolution",&config.ntsc_resolution,0.0,1.0);
         sprintf(items[VI_OFFSET+3].text, "NTSC Resolution: %1.2f", config.ntsc_resolution);
         break;
 
       case VI_OFFSET+4: /*** NTSC Artifacts ***/
-        GUI_OptionBox(m,0,"NTSC Artifacts",(void *)&config.ntsc_artifacts,0.01,-1.0,0.0,0);
+        ntsc_adjust(m,"NTSC Artifacts",&config.ntsc_artifacts,-1.0,0.0);
         sprintf(items[VI_OFFSET+4].text, "NTSC Artifacts: %1.2f", config.ntsc_artifacts);
         break;
 
       case VI_OFFSET+5: /*** NTSC Color Bleed ***/
-        GUI_OptionBox(m,0,"NTSC Color Bleed",(void *)&config.ntsc_bleed,0.01,-1.0,1.0,0);
+        ntsc_adjust(m,"NTSC Color Bleed",&config.ntsc_bleed,-1.0,1.0);
         sprintf(items[VI_OFFSET+5].text, "NTSC Color Bleed: %1.2f", config.ntsc_bleed);
         break;
 
       case VI_OFFSET+6: /*** NTSC Color Fringing ***/
-        GUI_OptionBox(m,0,"NTSC Color Fringing",(void *)&config.ntsc_fringing,0.01,-1.0,1.0,0);
+        ntsc_adjust(m,"NTSC Color Fringing",&config.ntsc_fringing,-1.0,1.0);
         sprintf(items[VI_OFFSET+6].text, "NTSC Color Fringing: %1.2f", config.ntsc_fringing);
         break;
 
