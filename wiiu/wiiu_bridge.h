@@ -38,6 +38,10 @@ typedef struct
 } wiiu_drc_state;
 
 void wiiu_input_init(void);
+void wiiu_video_gamma_refresh(void);   /* the picture behind the Gamma menu, with the new setting */
+void wiiu_input_autosleep(int minutes);   /* Wii Remote / Pro Controller inactivity timeout, 0 never */
+int wiiu_touch_down(void);          /* a finger is on the GamePad touch screen now */
+int wiiu_pointer_is_touch(void);   /* the menu pointer is the GamePad touch screen: no cursor is drawn */
 void wiiu_wpad_scan(void);
 void wiiu_drc_scan(void);
 const wiiu_wpad_state *wiiu_wpad(int chan);

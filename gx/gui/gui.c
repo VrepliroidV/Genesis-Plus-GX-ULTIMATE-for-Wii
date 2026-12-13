@@ -65,6 +65,11 @@ static int md_keys(void)
 #endif
 
 #ifdef HW_WUP
+#include "Key_X_wii_png.h"
+static gx_texture *key_x_tex = NULL;  /* the X icon of menu->key_x */
+#endif
+
+#ifdef HW_WUP
 /* Wii U widescreen menu (wiiu/wiiu_video.c): what is at the sides of the
    Wii screen stays at the sides of the 16:9 picture (title, key helpers,
    logo, Play / Shot / Info), the rest is centered */
@@ -136,6 +141,30 @@ static void draw_helpers(gui_menu *menu)
     }
   }
   ANCHOR(0);
+
+#ifdef HW_WUP
+  /* the X key (menu->key_x), in the middle of the room the comments of the
+     sides leave */
+  if (menu->key_x && menu->key_x[0])
+  {
+    int lo = 10, hi = 630, total, kx;
+    item = menu->helpers[0];
+    if (item && item->data && strlen(item->comment))
+      lo = item->x + item->w + 6 + FONT_getWidth(item->comment, 16) + 16;
+    item = menu->helpers[1];
+    if (item && item->data && strlen(item->comment))
+      hi = item->x - 6 - FONT_getWidth(item->comment, 16) - 16;
+    total = 34 + FONT_getWidth((char *)menu->key_x, 16);
+    kx = 320 - total / 2;
+    if (kx + total > hi) kx = hi - total;
+    if (kx < lo) kx = lo;
+    if (!key_x_tex)
+      key_x_tex = gxTextureOpenPNG(Key_X_wii_png, 0);
+    if (key_x_tex)
+      gxDrawTexture(key_x_tex, kx, 422, 28, 28, 255);
+    FONT_write((char *)menu->key_x, 16, kx + 34, 422 + (28 - 16) / 2 + 16, 640, (GXColor)WHITE);
+  }
+#endif
 }
 
 #ifdef HW_RVL
@@ -143,6 +172,34 @@ gx_texture *w_pointer;
 #endif
 
 gui_input m_input;
+
+#ifdef HW_RVL
+#ifdef HW_WUP
+extern int wiiu_pointer_is_touch(void);
+extern int wiiu_touch_down(void);
+
+/* touch screen on the arrows of the lists: how much taller their zone is (the
+   bars are 32 pixels), the frames before the finger held on one starts to
+   scroll, and the frames between two lines */
+#define ARROW_TOUCH_MARGIN  18
+#define ARROW_HOLD_FRAMES   20
+#define ARROW_REPEAT_FRAMES 6
+static int touch_hold;      /* frames the finger has been held on an arrow */
+static int touch_scrolled;  /* it scrolled while held: its lift is not a click */
+static int touch_last;      /* the last pointer was the touch screen */
+#endif
+
+/* the pointer of the Wii Remote; not drawn when the GamePad touch screen is
+   the pointer (the finger is the cursor) */
+void GUI_DrawPointer(int x, int y)
+{
+#ifdef HW_WUP
+  if (wiiu_pointer_is_touch())
+    return;
+#endif
+  gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+}
+#endif
 
 u8 SILENT = 0;
 
@@ -828,7 +885,7 @@ void GUI_SlideMenuTitle(gui_menu *m, int title_offset)
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* check for valid buttons */
       m->selected = m->max_buttons + 2;
@@ -867,6 +924,51 @@ void GUI_SlideMenuTitle(gui_menu *m, int title_offset)
 }
 
 /* Update current menu */
+#ifdef HW_WUP
+/* the keys of the bottom row, to touch: B (left comment), A (right comment) and
+   X (menu->key_x). Same places draw_helpers draws them in */
+#define FOOT_PAD  10
+int GUI_FooterHit(gui_menu *menu, int x, int y)
+{
+  gui_item *item;
+  int lo = 10, hi = 630, x0, x1;
+
+  /* left comment: the key and its text */
+  item = menu->helpers[0];
+  if (item && item->data && strlen(item->comment))
+  {
+    x0 = item->x + wiiu_anchor_dx(-1);
+    x1 = x0 + item->w + 6 + FONT_getWidth(item->comment, 16);
+    lo = x1 + 16;
+    if ((x >= (x0 - FOOT_PAD)) && (x <= (x1 + FOOT_PAD)) && (y >= (item->y - FOOT_PAD)) && (y <= (item->y + item->h + FOOT_PAD)))
+      return FOOT_B;
+  }
+
+  /* right comment: its text and the key at the right */
+  item = menu->helpers[1];
+  if (item && item->data && strlen(item->comment))
+  {
+    x1 = item->x + wiiu_anchor_dx(1) + item->w;
+    x0 = item->x + wiiu_anchor_dx(1) - 6 - FONT_getWidth(item->comment, 16);
+    hi = x0 - 16;
+    if ((x >= (x0 - FOOT_PAD)) && (x <= (x1 + FOOT_PAD)) && (y >= (item->y - FOOT_PAD)) && (y <= (item->y + item->h + FOOT_PAD)))
+      return FOOT_A;
+  }
+
+  /* X key, in the middle (where draw_helpers puts it) */
+  if (menu->key_x && menu->key_x[0])
+  {
+    int total = 34 + FONT_getWidth((char *)menu->key_x, 16);
+    int kx = 320 - total / 2;
+    if (kx + total > hi) kx = hi - total;
+    if (kx < lo) kx = lo;
+    if ((x >= (kx - FOOT_PAD)) && (x <= (kx + total + FOOT_PAD)) && (y >= (422 - FOOT_PAD)) && (y <= (450 + FOOT_PAD)))
+      return FOOT_X;
+  }
+  return FOOT_NONE;
+}
+#endif
+
 int GUI_UpdateMenu(gui_menu *menu)
 {
   u16 p;
@@ -875,6 +977,9 @@ int GUI_UpdateMenu(gui_menu *menu)
   int max_items = menu->max_items;
   int max_buttons = menu->max_buttons;
   gui_butn *button;
+#ifdef HW_WUP
+  int footer = FOOT_NONE;
+#endif
 
 #ifdef HW_RVL
   if (Shutdown)
@@ -891,7 +996,7 @@ int GUI_UpdateMenu(gui_menu *menu)
     int y = m_input.ir.y;
 
     /* draw wiimote pointer */
-    gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+    GUI_DrawPointer(x, y);
 
     /* check for valid buttons */
     selected = max_buttons + 2;
@@ -921,7 +1026,17 @@ int GUI_UpdateMenu(gui_menu *menu)
       {
         if ((button->state & BUTTON_ACTIVE) && (button->state & BUTTON_VISIBLE))
         {
-          if ((x<=(button->x+button->w))&&(y>=button->y)&&(y<=(button->y+button->h)))
+          int ytop = button->y, ybottom = button->y + button->h;
+#ifdef HW_WUP
+          /* a finger is wider than the bar of an arrow: with the touch screen
+             its zone reaches up to the items next to it */
+          if (wiiu_pointer_is_touch())
+          {
+            ytop -= ARROW_TOUCH_MARGIN;
+            ybottom += ARROW_TOUCH_MARGIN;
+          }
+#endif
+          if ((x<=(button->x+button->w))&&(y>=ytop)&&(y<=ybottom))
           {
             selected = max_buttons + i;
             break;
@@ -929,9 +1044,25 @@ int GUI_UpdateMenu(gui_menu *menu)
         }
       }
     }
+#ifdef HW_WUP
+    /* the keys of the bottom row can be touched. The finger there does not
+       take the selected option away: it is the one the A key acts on */
+    if (wiiu_pointer_is_touch() && (selected == (max_buttons + 2)))
+    {
+      footer = GUI_FooterHit(menu, x, y);
+      if (footer && (menu->selected < max_buttons))
+        selected = menu->selected;
+    }
+    touch_last = wiiu_pointer_is_touch();
+#endif
   }
   else
   {
+#ifdef HW_WUP
+    /* after a touch nothing is selected on its own: the first option used to
+       be selected as soon as the finger had left */
+    if (!touch_last)
+#endif
     /* reinitialize selection */
     if (selected >= menu->max_buttons)
     {
@@ -950,6 +1081,54 @@ int GUI_UpdateMenu(gui_menu *menu)
   /* update menu */
   p = m_input.keys;
   GUI_PlayerInput(&p);
+
+#ifdef HW_WUP
+  /* the finger held on an arrow keeps scrolling the list (the click comes
+     when it is lifted, one line for each, which takes many touches to cross
+     a long list); the lift that ends a scroll is not a click */
+  if (p & PAD_BUTTON_A)
+  {
+    if (touch_scrolled)
+      p &= ~PAD_BUTTON_A;
+    touch_scrolled = 0;
+    touch_hold = 0;
+  }
+  else if (wiiu_pointer_is_touch() && wiiu_touch_down() && ((selected == max_buttons) || (selected == (max_buttons + 1))))
+  {
+    touch_hold++;
+    if ((touch_hold >= ARROW_HOLD_FRAMES) && (((touch_hold - ARROW_HOLD_FRAMES) % ARROW_REPEAT_FRAMES) == 0))
+    {
+      if ((selected == max_buttons) && (menu->offset > 0))
+      {
+        menu->offset --;
+        touch_scrolled = 1;
+      }
+      else if ((selected == (max_buttons + 1)) && ((menu->offset + max_buttons) < max_items))
+      {
+        menu->offset ++;
+        touch_scrolled = 1;
+      }
+    }
+  }
+  else
+  {
+    touch_hold = 0;
+    /* the lift that ends a scroll arrives two scans after the finger left */
+    if (!wiiu_pointer_is_touch())
+      touch_scrolled = 0;
+  }
+
+  /* a direction key after a touch: back to the first option, as without it */
+  if (touch_last && !m_input.ir.valid && (selected >= max_buttons) && (p & (PAD_BUTTON_UP | PAD_BUTTON_DOWN | PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT)))
+  {
+    touch_last = 0;
+    selected = 0;
+    while ((selected < (max_buttons + 2)) &&
+           (!(menu->buttons[selected].state & BUTTON_ACTIVE) ||
+            !(menu->buttons[selected].state & BUTTON_VISIBLE)))
+      selected++;
+  }
+#endif
 
   if (selected < max_buttons)
   {
@@ -996,6 +1175,17 @@ int GUI_UpdateMenu(gui_menu *menu)
     }
   }
 
+#ifdef HW_WUP
+  if ((p & PAD_BUTTON_A) && (footer == FOOT_B))
+  {
+    ret = -1; /* the B key of the bottom row */
+  }
+  else if ((p & PAD_BUTTON_A) && (footer == FOOT_X))
+  {
+    ret = 3; /* the X key of the bottom row */
+  }
+  else
+#endif
   if (p & PAD_BUTTON_A)
   {
     if (selected < max_buttons)
@@ -1010,6 +1200,13 @@ int GUI_UpdateMenu(gui_menu *menu)
     /* quit menu */
     ret = -1;
   }
+#ifdef HW_WUP
+  else if ((p & PAD_BUTTON_X) && menu->key_x && menu->key_x[0])
+  {
+    /* the X key of the bottom row */
+    ret = 3;
+  }
+#endif
 
   /* selected item has changed ? */
   if (menu->selected != selected)
@@ -1099,7 +1296,9 @@ int GUI_RunMenu(gui_menu *menu)
     }
   }
 
-  if (update == 2)
+  if (update == 3)
+    return GUI_KEY_X;
+  else if (update == 2)
     return (-2-menu->offset-menu->selected);
   else if (update == 1)
     return (menu->offset + menu->selected);
@@ -1197,7 +1396,7 @@ void GUI_TextWindow(gui_menu *parent, char *title, char items[][64], u8 nb_items
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
     }
 #endif
 
@@ -1386,7 +1585,7 @@ int GUI_OptionWindow(gui_menu *parent, char *title, char *infos, char *items[], 
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* check for valid buttons */
       selected = -1;
@@ -1627,7 +1826,7 @@ void GUI_OptionBox(gui_menu *parent, optioncallback cb, char *title, void *optio
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* check for valid buttons */
       if ((x>=xleft)&&(x<=(xleft+arrow[0]->width))&&(y>=yleft)&&(y<=(yleft+arrow[0]->height)))
@@ -1884,7 +2083,7 @@ void GUI_OptionBox2(gui_menu *parent, char *text_1, char *text_2, s16 *option_1,
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* check for valid buttons */
       for (i=0; i<4; i++)
