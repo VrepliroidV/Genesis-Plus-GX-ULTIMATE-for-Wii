@@ -2347,6 +2347,17 @@ static void bilinear_text(gui_item *item)
   strcpy (item->comment, (v == 0) ? "Sharp pixels, uneven when the size is not whole" :
                          (v == 1) ? "Smooth picture" : "Sharp and even pixels, a little soft");
 }
+
+/* the Bilinear Filter window (as the Scanlines one): the game picture is
+   behind it with the filter of the value shown, and its title names it */
+static s16 bilinear_value;
+static char bilinear_title[32];
+static void update_bilinear(void)
+{
+  static const char *name[3] = {"OFF", "ON", "SHARP"};
+  config.bilinear = (bilinear_value >= 0 && bilinear_value < 3) ? bilinear_value : 0;
+  sprintf (bilinear_title, "Bilinear Filter: %s", name[config.bilinear]);
+}
 #endif
 
 #ifdef HW_WUP
@@ -2665,7 +2676,33 @@ static void videomenu ()
       case 3: /*** GX Texture filtering ***/
       {
 #ifdef HW_WUP
-        config.bilinear = (config.bilinear + 1) % 3;  /* OFF, ON, SHARP */
+        if (system_hw)
+        {
+          /* a window over the game picture: the filter is seen as it is changed */
+          bilinear_value = (config.bilinear < 3) ? config.bilinear : 0;
+          update_bilinear();
+          state[0] = m->arrows[0]->state;
+          state[1] = m->arrows[1]->state;
+          m->max_buttons = 0;
+          m->max_images = 0;
+          m->arrows[0]->state = 0;
+          m->arrows[1]->state = 0;
+          m->screenshot = 255;
+          strcpy(m->title,"");
+          GUI_OptionBox(m,update_bilinear,bilinear_title,(void *)&bilinear_value,1,0,2,1);
+          update_bilinear();
+          m->max_buttons = 4;
+          m->max_images = 6;
+          m->arrows[0]->state = state[0];
+          m->arrows[1]->state = state[1];
+          m->screenshot = 0;
+          strcpy(m->title,"Video Settings");
+        }
+        else
+        {
+          /* no game: the picture is not there to see */
+          config.bilinear = (config.bilinear + 1) % 3;  /* OFF, ON, SHARP */
+        }
         bilinear_text(&items[3]);
 #else
         config.bilinear ^= 1;
