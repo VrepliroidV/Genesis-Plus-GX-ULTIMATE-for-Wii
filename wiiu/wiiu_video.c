@@ -1501,27 +1501,11 @@ static void crop_border_get(int border[AUTOCROP_SIDES])
   border[AUTOCROP_RIGHT] = (x * (int)vwidth) / source;
 }
 
-/* Measures the frame (the bitmap in 4x4 tiles, as on the Wii) */
-static void crop_measure(void)
-{
-  autocrop_frame frame;
-  const int vscale = crop_scale();
-  if ((vheight > LINE_BLANK_ROWS) || (vwidth & 3))
-    return;
-  frame.pixels = (const uint16_t *)bitmap.data;
-  frame.pitch = vwidth;
-  frame.tiled = 1;
-  frame.x0 = crop_border[AUTOCROP_LEFT];
-  frame.y0 = crop_border[AUTOCROP_TOP] * vscale;
-  frame.width = (int)vwidth - crop_border[AUTOCROP_LEFT] - crop_border[AUTOCROP_RIGHT];
-  frame.height = (int)vheight - (crop_border[AUTOCROP_TOP] + crop_border[AUTOCROP_BOTTOM]) * vscale;
-  frame.vscale = vscale;
-  frame.hardware_rows = pico32x_active ? NULL : (line_blank_rows + frame.y0);
-  if ((frame.width > 0) && (frame.height > 0))
-    autocrop_process(&autocrop, &frame);
-}
-
-/* once a frame, before it is drawn */
+/* once a frame, before it is drawn. On the Wii U the Auto Crop cuts exactly
+   the borders around the game picture (the overscan borders, the blank
+   column of the Master System, the Game Gear screen) and nothing inside it:
+   the frame is not measured for black bars, so what the game draws is always
+   shown. */
 static void crop_update(void)
 {
   if (config.autocrop != autocrop_mode)
@@ -1538,7 +1522,6 @@ static void crop_update(void)
       memcpy(crop_border, border, sizeof(crop_border));
       autocrop_reset_tracking(&autocrop);
     }
-    crop_measure();
   }
 }
 
