@@ -38,6 +38,7 @@ typedef struct
 } wiiu_drc_state;
 
 void wiiu_input_init(void);
+void wiiu_video_ntsc_refresh(void);    /* the picture behind the NTSC Filter window, with the new setting */
 void wiiu_video_gamma_refresh(void);   /* the picture behind the Gamma menu, with the new setting */
 void wiiu_input_autosleep(int minutes);   /* Wii Remote / Pro Controller inactivity timeout, 0 never */
 int wiiu_touch_down(void);          /* a finger is on the GamePad touch screen now */

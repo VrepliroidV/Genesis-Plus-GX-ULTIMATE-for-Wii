@@ -1017,7 +1017,7 @@ int FileSelector(int type)
 #ifdef HW_WUP
       if (!filelist[selection].flags && (cover_skip_sel != selection))
       {
-        int ct = (type < 0) ? history.entries[selection].filetype : type;
+        int ct = (type < 0) ? history.entries[recent_index(selection)].filetype : type;
         has_cover = gxCoverExists(Cart_dir[ct], filelist[selection].filename);
       }
 #endif
@@ -1044,7 +1044,7 @@ int FileSelector(int type)
         if (type < 0)
         {
           /* check if game type has changed */
-          type = history.entries[selection].filetype;
+          type = history.entries[recent_index(selection)].filetype;
           if (!(bg_filesel[9 + type].state & IMAGE_VISIBLE))
           {
             /* hide all cartridge labels */
@@ -1066,7 +1066,7 @@ int FileSelector(int type)
           sprintf(fname,"%s/snaps/%s/%s", DEFAULT_PATH, Cart_dir[type], filelist[selection].filename);
 
           /* restore recent type flag */
-          ctype = history.entries[selection].filetype;
+          ctype = history.entries[recent_index(selection)].filetype;
           type = -1;
         }
         else

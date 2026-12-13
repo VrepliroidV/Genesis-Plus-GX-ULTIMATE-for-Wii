@@ -2033,23 +2033,9 @@ void gx_video_Stop(void)
   gxSetScreen();
 }
 
-/* Menu mode -> Emulation mode */
-void gx_video_Start(void)
+/* the NTSC filter tables of the current setting */
+static void ntsc_setup(void)
 {
-  int i, player = 0;
-  wiiu_log("gx_video_Start");
-  wiiu_home_menu(0);
-
-  gc_pal = ((config.tv_mode == 1) || ((config.tv_mode == 2) && vdp_pal)) ? 1 : 0;
-
-  if ((system_hw == SYSTEM_GG) && !config.gg_extra)
-    bitmap.viewport.x = (config.overscan & 2) ? 14 : -48;
-  else
-    bitmap.viewport.x = (config.overscan & 2) * 7;
-
-  bitmap.viewport.changed = 3;
-
-  /* NTSC filter */
   if (config.ntsc)
   {
     if (!sms_ntsc) sms_ntsc = (sms_ntsc_t *)memalign(32, sizeof(sms_ntsc_t));
@@ -2083,6 +2069,26 @@ void gx_video_Start(void)
       }
     }
   }
+}
+
+/* Menu mode -> Emulation mode */
+void gx_video_Start(void)
+{
+  int i, player = 0;
+  wiiu_log("gx_video_Start");
+  wiiu_home_menu(0);
+
+  gc_pal = ((config.tv_mode == 1) || ((config.tv_mode == 2) && vdp_pal)) ? 1 : 0;
+
+  if ((system_hw == SYSTEM_GG) && !config.gg_extra)
+    bitmap.viewport.x = (config.overscan & 2) ? 14 : -48;
+  else
+    bitmap.viewport.x = (config.overscan & 2) * 7;
+
+  bitmap.viewport.changed = 3;
+
+  /* NTSC filter */
+  ntsc_setup();
 
   wiiu_log("ntsc done");
   osd = config.fps;
@@ -2214,6 +2220,47 @@ void wiiu_video_gamma_refresh(void)
   if (screen_tex)
     screen_upload();
   UNLOCK();
+}
+
+/* NTSC Filter window: the filter is applied while the game draws its lines,
+   so the picture behind the menu is made again by running one frame of the
+   game with the new setting, then the game goes back to where it was (state
+   saved before and loaded after) */
+void wiiu_video_ntsc_refresh(void)
+{
+  unsigned char *buf;
+
+  if (!captured || pico32x_active || !system_hw || (vwidth <= 0) || (vheight <= 0))
+    return;
+
+  buf = (unsigned char *)malloc(STATE_SIZE);
+  if (!buf)
+    return;
+
+  if (state_save(buf) > 0)
+  {
+    ntsc_setup();
+    bitmap.viewport.changed |= 1;
+
+    if (system_hw == SYSTEM_MCD)
+      system_frame_scd(0);
+    else if ((system_hw & SYSTEM_PBC) == SYSTEM_MD)
+      system_frame_gen(0);
+    else
+      system_frame_sms(0);
+
+    wiiu_video_capture();
+    state_load(buf);
+    bitmap.viewport.changed |= 1;
+
+    LOCK();
+    screen_texture();
+    if (screen_tex)
+      screen_upload();
+    UNLOCK();
+  }
+
+  free(buf);
 }
 
 void wiiu_video_present(void)

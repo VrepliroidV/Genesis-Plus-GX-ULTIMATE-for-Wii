@@ -408,7 +408,7 @@ int LoadFile(int selection)
   char filename[MAXPATHLEN];
 
   /* file path */
-  char *filepath = (deviceType == TYPE_RECENT) ? history.entries[selection].filepath : fileDir;
+  char *filepath = (deviceType == TYPE_RECENT) ? history.entries[recent_index(selection)].filepath : fileDir;
 
   /* full filename */
   sprintf(filename, "%s%s", filepath, filelist[selection].filename);
@@ -432,7 +432,7 @@ int LoadFile(int selection)
 
   /* Sega 32X game (from the 32X list, a .32x file or a recent 32X game):
      PicoDrive runs it (gx/pico32x.c) */
-  if ((deviceType == TYPE_RECENT) ? (history.entries[selection].filetype == FILETYPE_32X)
+  if ((deviceType == TYPE_RECENT) ? (history.entries[recent_index(selection)].filetype == FILETYPE_32X)
                                   : ((fileType == FILETYPE_32X) || pico32x_is_32x_file(filename)))
   {
     /* auto-save the game being left */
@@ -565,6 +565,26 @@ int LoadFile(int selection)
  *
  * Function to open a directory and load ROM file list.
  ****************************************************************************/ 
+
+/* the recent games shown are the ones that can be started: a game of the USB
+   drive is not in the list while the ROM Load Device is SD only, and is back
+   when USB is on again. recent_map: the line of the list -> the history entry */
+static int recent_map[NUM_HISTORY_ENTRIES];
+
+int recent_index(int selection)
+{
+  return ((selection >= 0) && (selection < NUM_HISTORY_ENTRIES)) ? recent_map[selection] : selection;
+}
+
+static int recent_usable(const char *filepath)
+{
+#ifdef HW_WUP
+  if (!strncmp(filepath, "usb:", 4))
+    return (config.l_device == TYPE_USB) || (config.l_device == TYPE_MODE_ALL);
+#endif
+  return 1;
+}
+
 int OpenDirectory(int device, int type)
 {
   int max = 0;
@@ -577,9 +597,12 @@ int OpenDirectory(int device, int type)
     {
       if(history.entries[i].filepath[0] > 0)
       {
-        filelist[i].flags = 0;
-        strncpy(filelist[i].filename,history.entries[i].filename, MAXJOLIET-1);
-        filelist[i].filename[MAXJOLIET-1] = '\0';
+        if (!recent_usable(history.entries[i].filepath))
+          continue;
+        recent_map[max] = i;
+        filelist[max].flags = 0;
+        strncpy(filelist[max].filename,history.entries[i].filename, MAXJOLIET-1);
+        filelist[max].filename[MAXJOLIET-1] = '\0';
         max++;
       }
       else

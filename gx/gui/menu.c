@@ -2484,6 +2484,24 @@ static void bezel_next(char (*names)[BEZEL_NAME_MAX], int count)
   }
 }
 
+#ifdef HW_WUP
+/* the NTSC Filter window (as the Bilinear Filter one): the game picture is
+   behind it with the filter of the value shown, and its title names it */
+static s16 ntsc_value;
+static char ntsc_title[32];
+static void ntsc_title_set(void)
+{
+  static const char *name[5] = {"OFF", "COMPOSITE", "S-VIDEO", "RGB", "MANUAL"};
+  sprintf (ntsc_title, "NTSC Filter: %s", name[(config.ntsc < 5) ? config.ntsc : 0]);
+}
+static void update_ntsc(void)
+{
+  config.ntsc = (ntsc_value >= 0 && ntsc_value < 5) ? ntsc_value : 0;
+  ntsc_title_set();
+  wiiu_video_ntsc_refresh();
+}
+#endif
+
 static void videomenu ()
 {
   u16 state[2];
@@ -2857,22 +2875,40 @@ static void videomenu ()
           break;
         }
 
-        config.ntsc = (config.ntsc + 1) % 5;
-        if (config.ntsc == 1)
+        int was = config.ntsc;
+
+#ifdef HW_WUP
+        if (system_hw && !pico32x_active)
         {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: COMPOSITE");
+          /* a window over the game picture: the filter is seen as it is changed */
+          ntsc_value = config.ntsc;
+          ntsc_title_set();
+          state[0] = m->arrows[0]->state;
+          state[1] = m->arrows[1]->state;
+          m->max_buttons = 0;
+          m->max_images = 0;
+          m->arrows[0]->state = 0;
+          m->arrows[1]->state = 0;
+          m->screenshot = 255;
+          strcpy(m->title,"");
+          GUI_OptionBox(m,update_ntsc,ntsc_title,(void *)&ntsc_value,1,0,4,1);
+          ntsc_title_set();
+          m->max_buttons = 4;
+          m->max_images = 6;
+          m->arrows[0]->state = state[0];
+          m->arrows[1]->state = state[1];
+          m->screenshot = 0;
+          strcpy(m->title,"Video Settings");
         }
-        else if (config.ntsc == 2)
+        else
+#endif
         {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: S-VIDEO");
+          config.ntsc = (config.ntsc + 1) % 5;
         }
-        else if (config.ntsc == 3)
+
+        if ((was != 4) && (config.ntsc == 4))
         {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: RGB");
-        }
-        else if (config.ntsc == 4)
-        {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: MANUAL");
+          /* MANUAL: the five adjustments are shown after the filter */
           strcpy(items[VI_OFFSET+5+2].text, items[VI_OFFSET+2].text);
           strcpy(items[VI_OFFSET+5+3].text, items[VI_OFFSET+3].text);
           strcpy(items[VI_OFFSET+5+4].text, items[VI_OFFSET+4].text);
@@ -2896,9 +2932,9 @@ static void videomenu ()
           ntsc_offset = 5;
           m->max_items  = VI_OFFSET + 11 + (config.aspect == 0);
         }
-        else
+        else if ((was == 4) && (config.ntsc != 4))
         {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: OFF");
+          /* the lines of the other settings come back */
           strcpy(items[VI_OFFSET+2].text, items[VI_OFFSET+5+2].text);
           strcpy(items[VI_OFFSET+3].text, items[VI_OFFSET+5+3].text);
           strcpy(items[VI_OFFSET+4].text, items[VI_OFFSET+5+4].text);
@@ -2912,6 +2948,17 @@ static void videomenu ()
           ntsc_offset = 0;
           m->max_items  = VI_OFFSET + 6 + (config.aspect == 0);
         }
+
+        if (config.ntsc == 1)
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: COMPOSITE");
+        else if (config.ntsc == 2)
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: S-VIDEO");
+        else if (config.ntsc == 3)
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: RGB");
+        else if (config.ntsc == 4)
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: MANUAL");
+        else
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: OFF");
         break;
       }
 

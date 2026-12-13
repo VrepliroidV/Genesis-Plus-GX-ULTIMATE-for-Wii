@@ -84,6 +84,7 @@ extern int UpdateDirectory(bool go_up, char *filename);
 extern int ParseDirectory(void);
 extern void SetImageFilter(int on); /* Wii U, Set Cover: the list has the folders and the images only */
 extern int LoadFile(int selection);
+extern int recent_index(int selection); /* the recent list: line shown -> entry of the history */
 
 extern char rom_filename[256];
 
