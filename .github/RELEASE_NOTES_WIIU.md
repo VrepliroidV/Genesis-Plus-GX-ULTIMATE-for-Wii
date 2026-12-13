@@ -1,17 +1,17 @@
-## Genesis Plus GX ULTIMATE for Wii U — v1.2.0
+## Genesis Plus GX ULTIMATE for Wii U — v1.3.0
 
 ### New
-- Bilinear Filter: SHARP. A third value, besides OFF and ON. It scales the picture up by a whole number and then smooths it down, so the pixels keep the same size without blurring. The option now shows a live window over the game, with the name of the filter.
-- GamePad touch screen:
-  - The pointer cursor is no longer drawn when the touch screen is used.
-  - Holding a finger on the up/down arrows of a list scrolls it. The arrows are also easier to hit.
-  - The keys of the bottom row can be touched: Back, the key on the right (acts on the selected option), Recent games, and, in the game browser, Device, Custom Cover and Use this folder.
-- Sega 32X: a `.zip` whose first file is a `.32x` now opens in the 32X core.
+- Menu in HD. The pictures of the menu (buttons, banners, backgrounds, discs) are now drawn from art made at twice the size and smoothed when scaled to 720p, so they are no longer jagged. The layout is the same.
+- Live windows in Video Settings. As the Bilinear Filter and Scanlines windows, these options now open a window over the game picture, and the picture shows each value as it is changed:
+  - NTSC Filter (OFF, COMPOSITE, S-VIDEO, RGB, MANUAL), and the five adjustments of MANUAL (Sharpness, Resolution, Artifacts, Color Bleed, Color Fringing).
+  - Borders.
+  - Auto Crop. It only cuts the borders around the game, so it needs Borders on to show something.
+  Without a game loaded (and with a 32X game, for the NTSC Filter and Borders, which do not apply to it) the options change on each press, as before. While the NTSC Filter or Borders window is open, one frame of the game is run with the new value and the game goes back to where it was, so it does not advance.
 
-### Changes
-- Auto Crop now cuts only the borders around the game. It no longer looks for black bars inside the picture, so it does not jump while playing, as it did in some stages of Ultimate Mortal Kombat 3. Black bars that a game draws itself are shown again. With Borders OFF it does nothing.
-- A touch no longer selects the first option of a list by itself when the finger is lifted.
-- A touch counts as a tap only when the finger is gone for two scans in a row. A touch that drops for one scan does not click what was under it.
+### Fixes
+- Per-Game settings: the settings of a game with Per-Game ON no longer pass to the next game you open. The next game starts with the global settings, unless it has its own. If a game that never had Per-Game kept a `.cfg` made by this bug, delete it. (#15)
+- Recent games: the games of the USB drive are not in the list while ROM Load Device is SD only (they gave an error when started). They are back when USB, or SD + USB, is on.
+- NTSC Filter: going from MANUAL to RGB, S-VIDEO or COMPOSITE now brings back the options after it (Borders, Aspect, Screen Position and the others) as it did when going to OFF.
 
 ### Install
 Copy `genplus_wiiu.wuhb` to `sd:/wiiu/apps/` (Aroma required).
