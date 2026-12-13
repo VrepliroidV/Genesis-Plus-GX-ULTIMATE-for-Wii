@@ -146,6 +146,7 @@ typedef struct
 {
   SDL_Texture *tex;
   SDL_Surface *surf;
+  int scale;            /* pixels of the image per menu pixel (HD art: 2) */
 } wiiu_tex;
 
 #define LOCK()   SDL_LockMutex(render_lock)
@@ -193,7 +194,30 @@ static size_t png_size(const u8 *p)
   return off;
 }
 
-static gx_texture *texture_from_surface(SDL_Surface *s)
+/* HD menu art: a PNG with the density of 144 dpi (pHYs chunk, 5669 pixels per
+   metre) is drawn at half its size in menu pixels, 288 dpi at a third...;
+   without the chunk it is an image of the Wii, one pixel per menu pixel.
+   The 640x480 layout of the menus does not change. */
+static int png_hd_scale(const u8 *p)
+{
+  size_t off = 8;
+  if (memcmp(p, "\x89PNG", 4)) return 1;
+  while (off < (32 << 20))
+  {
+    u32 len = (p[off] << 24) | (p[off + 1] << 16) | (p[off + 2] << 8) | p[off + 3];
+    if (!memcmp(p + off + 4, "IDAT", 4) || !memcmp(p + off + 4, "IEND", 4)) break;
+    if (!memcmp(p + off + 4, "pHYs", 4) && (len >= 9) && (p[off + 16] == 1))
+    {
+      u32 ppu = (p[off + 8] << 24) | (p[off + 9] << 16) | (p[off + 10] << 8) | p[off + 11];
+      int scale = (int)((ppu + 1417) / 2835);   /* 72 dpi = 2835 per metre */
+      return ((scale >= 1) && (scale <= 4)) ? scale : 1;
+    }
+    off += 12 + len;
+  }
+  return 1;
+}
+
+static gx_texture *texture_from_surface_scaled(SDL_Surface *s, int scale)
 {
   gx_texture *texture;
   wiiu_tex *t;
@@ -216,6 +240,7 @@ static gx_texture *texture_from_surface(SDL_Surface *s)
 
   LOCK();
   t->surf = rgba;
+  t->scale = scale;
   t->tex = SDL_CreateTextureFromSurface(renderer, rgba);
   if (t->tex)
   {
@@ -226,16 +251,22 @@ static gx_texture *texture_from_surface(SDL_Surface *s)
   UNLOCK();
 
   texture->data = (u8 *)t;
-  texture->width = rgba->w;
-  texture->height = rgba->h;
+  texture->width = rgba->w / scale;
+  texture->height = rgba->h / scale;
   texture->format = GX_TF_RGBA8;
   return texture;
+}
+
+static gx_texture *texture_from_surface(SDL_Surface *s)
+{
+  return texture_from_surface_scaled(s, 1);
 }
 
 gx_texture *gxTextureOpenPNG(const u8 *png_data, FILE *png_file)
 {
   SDL_RWops *rw = NULL;
   u8 *buf = NULL;
+  int scale = 1;
 
   if (png_file)
   {
@@ -257,6 +288,7 @@ gx_texture *gxTextureOpenPNG(const u8 *png_data, FILE *png_file)
   {
     size_t size = png_size(png_data);
     if (!size) return NULL;
+    scale = png_hd_scale(png_data);
     rw = SDL_RWFromConstMem(png_data, size);
   }
 
@@ -267,7 +299,7 @@ gx_texture *gxTextureOpenPNG(const u8 *png_data, FILE *png_file)
   }
 
   {
-    gx_texture *t = texture_from_surface(IMG_LoadPNG_RW(rw));
+    gx_texture *t = texture_from_surface_scaled(IMG_LoadPNG_RW(rw), scale);
     SDL_RWclose(rw);
     free(buf);
     return t;
@@ -668,15 +700,15 @@ void gxTextureRound(gx_texture *texture, int w, int h, float r, float hole)
 
   if (!t || !t->surf || !w || !h) return;
 
-  sx = (float)w / texture->width;
-  sy = (float)h / texture->height;
+  sx = (float)w / t->surf->w;
+  sy = (float)h / t->surf->h;
 
   SDL_LockSurface(t->surf);
-  for (y = 0; y < texture->height; y++)
+  for (y = 0; y < t->surf->h; y++)
   {
     float dy = (y + 0.5f) * sy - h * 0.5f;
     u8 *row = (u8 *)t->surf->pixels + y * t->surf->pitch;
-    for (x = 0; x < texture->width; x++)
+    for (x = 0; x < t->surf->w; x++)
     {
       float dx = (x + 0.5f) * sx - w * 0.5f;
       float d = sqrtf(dx * dx + dy * dy);
@@ -815,10 +847,12 @@ void gxDrawRectangle(s32 x, s32 y, s32 w, s32 h, u8 alpha, GXColor color)
 static void banner_piece(wiiu_tex *t, gx_texture *texture, int bw, int sx, int sw, int x, int y, int h)
 {
   SDL_Rect src, dst;
-  src.x = (sx * texture->width) / bw;
-  src.w = ((sx + sw) * texture->width) / bw - src.x;
+  /* in pixels of the image, which are more than menu pixels with HD art */
+  int iw = t->surf ? t->surf->w : texture->width;
+  src.x = (sx * iw) / bw;
+  src.w = ((sx + sw) * iw) / bw - src.x;
   src.y = 0;
-  src.h = texture->height;
+  src.h = t->surf ? t->surf->h : texture->height;
   dst.x = x; dst.y = y; dst.w = sw; dst.h = h;
   if (src.w > 0) SDL_RenderCopy(renderer, t->tex, &src, &dst);
 }
@@ -923,11 +957,11 @@ void gxDrawTextureRepeat(gx_texture *texture, s32 x, s32 y, s32 w, s32 h, u8 alp
   {
     for (tx = 0; tx < w0; tx += texture->width)
     {
-      SDL_Rect src = { 0, 0, texture->width, texture->height };
-      SDL_Rect dst;
-      if (tx + src.w > w0) src.w = w0 - tx;
-      if (ty + src.h > h) src.h = h - ty;
-      dst.x = x0 + tx; dst.y = y + ty; dst.w = src.w; dst.h = src.h;
+      int sc = t->scale ? t->scale : 1;
+      SDL_Rect src = { 0, 0, texture->width * sc, texture->height * sc };
+      SDL_Rect dst = { x0 + tx, y + ty, texture->width, texture->height };
+      if (tx + dst.w > w0) { dst.w = w0 - tx; src.w = dst.w * sc; }
+      if (ty + dst.h > h) { dst.h = h - ty; src.h = dst.h * sc; }
       SDL_RenderCopy(renderer, t->tex, &src, &dst);
     }
   }
