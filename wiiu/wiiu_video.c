@@ -2228,8 +2228,8 @@ void wiiu_video_gamma_refresh(void)
   UNLOCK();
 }
 
-/* The windows of the Video Settings (NTSC Filter and its adjustments, LCD
-   Ghosting, Borders): these settings are applied while the game draws its
+/* The windows of the Video Settings (NTSC Filter and its adjustments,
+   Borders): these settings are applied while the game draws its
    lines, so the picture behind the menu is made again by running one frame of
    the game with the new setting, then the game goes back to where it was
    (state saved before and loaded after) */

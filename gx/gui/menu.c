@@ -2549,14 +2549,6 @@ static void update_borders(void)
   wiiu_video_frame_refresh();
 }
 
-/* LCD Ghosting window */
-static s16 lcd_value;
-static void update_lcd(void)
-{
-  config.lcd = (lcd_value * 255) / 100;
-  wiiu_video_frame_refresh();
-}
-
 /* Auto Crop window */
 static s16 autocrop_value;
 static char autocrop_title[32];
@@ -2940,15 +2932,6 @@ static void videomenu ()
         }
 
         int16 ratio = ((config.lcd * 100) + 254) / 255;
-#ifdef HW_WUP
-        if (system_hw && !pico32x_active)
-        {
-          lcd_value = ratio;
-          game_window(m,update_lcd,"LCD Ghosting Ratio (%)",(void *)&lcd_value,1,0,100,1);
-          ratio = lcd_value;
-        }
-        else
-#endif
         GUI_OptionBox(m,0,"LCD Ghosting Ratio (%)",(void *)&ratio,1,0,100,1);
         if (ratio > 0)
         {

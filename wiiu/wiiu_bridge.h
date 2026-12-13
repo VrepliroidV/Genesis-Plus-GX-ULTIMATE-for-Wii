@@ -38,7 +38,7 @@ typedef struct
 } wiiu_drc_state;
 
 void wiiu_input_init(void);
-void wiiu_video_frame_refresh(void);   /* the picture behind the NTSC Filter, LCD Ghosting and Borders windows, with the new setting */
+void wiiu_video_frame_refresh(void);   /* the picture behind the NTSC Filter and Borders windows, with the new setting */
 void wiiu_video_crop_refresh(void);    /* the Auto Crop window: the borders cut with the new mode */
 void wiiu_video_gamma_refresh(void);   /* the picture behind the Gamma menu, with the new setting */
 void wiiu_input_autosleep(int minutes);   /* Wii Remote / Pro Controller inactivity timeout, 0 never */
