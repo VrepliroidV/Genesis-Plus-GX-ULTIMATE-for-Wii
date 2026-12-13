@@ -39,6 +39,7 @@ static u32 wpad_last[4];
 static int touch_frames;
 static float touch_x, touch_y;
 static int touch_tap;
+static int touch_pointer;   /* the pointer in use is the touch screen */
 
 s32 WPAD_Init(void)
 {
@@ -130,6 +131,7 @@ s32 WPAD_ScanPads(void)
     wiiu_drc_scan();
     t = wiiu_drc();
     touch_tap = 0;
+    touch_pointer = 0;
     if (t->touch)
     {
       touch_frames = 6;
@@ -149,6 +151,7 @@ s32 WPAD_ScanPads(void)
     if (touch_frames && !wpad_data[0].ir.valid)
     {
       WPADData *d = &wpad_data[0];
+      touch_pointer = 1;
       d->ir.valid = d->ir.smooth_valid = d->ir.raw_valid = 1;
       d->ir.x = d->ir.sx = d->ir.ax = touch_x;
       d->ir.y = d->ir.sy = d->ir.ay = touch_y;
@@ -160,6 +163,11 @@ s32 WPAD_ScanPads(void)
   }
 
   return WPAD_ERR_NONE;
+}
+
+int wiiu_pointer_is_touch(void)
+{
+  return touch_pointer;
 }
 
 s32 WPAD_Probe(s32 chan, u32 *type)

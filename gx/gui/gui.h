@@ -174,6 +174,7 @@ typedef void (*optioncallback)(void);
 /* Generic textures*/
 #ifdef HW_RVL
 extern gx_texture *w_pointer;
+extern void GUI_DrawPointer(int x, int y);
 #endif
 
 /* Generic backgrounds */

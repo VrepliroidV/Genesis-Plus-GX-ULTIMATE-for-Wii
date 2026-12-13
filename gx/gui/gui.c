@@ -173,6 +173,23 @@ gx_texture *w_pointer;
 
 gui_input m_input;
 
+#ifdef HW_RVL
+#ifdef HW_WUP
+extern int wiiu_pointer_is_touch(void);
+#endif
+
+/* the pointer of the Wii Remote; not drawn when the GamePad touch screen is
+   the pointer (the finger is the cursor) */
+void GUI_DrawPointer(int x, int y)
+{
+#ifdef HW_WUP
+  if (wiiu_pointer_is_touch())
+    return;
+#endif
+  gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+}
+#endif
+
 u8 SILENT = 0;
 
 /* message box */
@@ -857,7 +874,7 @@ void GUI_SlideMenuTitle(gui_menu *m, int title_offset)
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* check for valid buttons */
       m->selected = m->max_buttons + 2;
@@ -920,7 +937,7 @@ int GUI_UpdateMenu(gui_menu *menu)
     int y = m_input.ir.y;
 
     /* draw wiimote pointer */
-    gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+    GUI_DrawPointer(x, y);
 
     /* check for valid buttons */
     selected = max_buttons + 2;
@@ -1235,7 +1252,7 @@ void GUI_TextWindow(gui_menu *parent, char *title, char items[][64], u8 nb_items
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
     }
 #endif
 
@@ -1424,7 +1441,7 @@ int GUI_OptionWindow(gui_menu *parent, char *title, char *infos, char *items[], 
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* check for valid buttons */
       selected = -1;
@@ -1665,7 +1682,7 @@ void GUI_OptionBox(gui_menu *parent, optioncallback cb, char *title, void *optio
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* check for valid buttons */
       if ((x>=xleft)&&(x<=(xleft+arrow[0]->width))&&(y>=yleft)&&(y<=(yleft+arrow[0]->height)))
@@ -1922,7 +1939,7 @@ void GUI_OptionBox2(gui_menu *parent, char *text_1, char *text_2, s16 *option_1,
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* check for valid buttons */
       for (i=0; i<4; i++)

@@ -1225,7 +1225,7 @@ int FileSelector(int type)
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* ensure we are in the selectable area */
       if ((x < 380) && (y >= 108) && (y <= 368))
