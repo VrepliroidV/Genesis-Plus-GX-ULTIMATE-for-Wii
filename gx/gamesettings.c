@@ -119,6 +119,9 @@ static const t_game_field fields[] =
 static u8 globals[512];
 static int globals_taken = 0;
 static int active = 0;
+/* the game the active settings belong to: rom_filename already names the next
+   game when config.ini is written during a load (before gamesettings_load) */
+static char active_name[256];
 
 static size_t field_size(const t_game_field *f)
 {
@@ -169,14 +172,19 @@ static void move_globals(int how)
 }
 
 /* saves/<system>/<game>.cfg */
-static int game_path(char *path, int size)
+static int name_path(const char *name, char *path, int size)
 {
-  if (!rom_filename[0])
+  if (!name[0])
   {
     return 0;
   }
-  snprintf(path, size, "%s/saves/%s.cfg", SAVES_BASE, rom_filename);
+  snprintf(path, size, "%s/saves/%s.cfg", SAVES_BASE, name);
   return 1;
+}
+
+static int game_path(char *path, int size)
+{
+  return name_path(rom_filename, path, size);
 }
 
 static int read_game_file(const char *path)
@@ -250,7 +258,7 @@ void gamesettings_save(void)
   unsigned int i;
   FILE *fp;
 
-  if (!active || !game_path(path, sizeof(path)))
+  if (!active || !name_path(active_name, path, sizeof(path)))
   {
     return;
   }
@@ -296,6 +304,7 @@ void gamesettings_load(void)
     if (read_game_file(path))
     {
       active = 1;
+      snprintf(active_name, sizeof(active_name), "%s", rom_filename);
 
       /* values the menus could not set */
       if (config.autocrop >= AUTOCROP_MODES) config.autocrop = AUTOCROP_OFF;
@@ -342,6 +351,7 @@ int gamesettings_enable(void)
     globals_taken = 1;
   }
   active = 1;
+  snprintf(active_name, sizeof(active_name), "%s", rom_filename);
   gamesettings_save();
   return 1;
 }
@@ -355,7 +365,7 @@ void gamesettings_disable(void)
     return;
   }
 
-  if (game_path(path, sizeof(path)))
+  if (name_path(active_name, path, sizeof(path)))
   {
     remove(path);
   }
