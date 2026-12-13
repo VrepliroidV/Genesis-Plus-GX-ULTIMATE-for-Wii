@@ -135,6 +135,18 @@ typedef struct
   const char *key_x;          /* Wii U: text of an X key at the bottom, between the side comments (NULL: none) */
 } gui_menu;
 
+#ifdef HW_WUP
+/* Wii U: the keys of the bottom row can be touched. GUI_FooterHit tells which one
+   is at (x, y): B (left comment), A (right comment) or X (menu->key_x) */
+#define FOOT_NONE 0
+#define FOOT_B    1
+#define FOOT_A    2
+#define FOOT_X    3
+#define FOOT_Y    4
+extern int GUI_FooterHit(gui_menu *menu, int x, int y);
+extern int wiiu_pointer_is_touch(void);
+#endif
+
 /* GUI_RunMenu result when X is pressed in a menu with key_x */
 #define GUI_KEY_X (-100)
 

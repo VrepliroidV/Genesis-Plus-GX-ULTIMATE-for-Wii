@@ -186,6 +186,7 @@ extern int wiiu_touch_down(void);
 #define ARROW_REPEAT_FRAMES 6
 static int touch_hold;      /* frames the finger has been held on an arrow */
 static int touch_scrolled;  /* it scrolled while held: its lift is not a click */
+static int touch_last;      /* the last pointer was the touch screen */
 #endif
 
 /* the pointer of the Wii Remote; not drawn when the GamePad touch screen is
@@ -923,6 +924,51 @@ void GUI_SlideMenuTitle(gui_menu *m, int title_offset)
 }
 
 /* Update current menu */
+#ifdef HW_WUP
+/* the keys of the bottom row, to touch: B (left comment), A (right comment) and
+   X (menu->key_x). Same places draw_helpers draws them in */
+#define FOOT_PAD  10
+int GUI_FooterHit(gui_menu *menu, int x, int y)
+{
+  gui_item *item;
+  int lo = 10, hi = 630, x0, x1;
+
+  /* left comment: the key and its text */
+  item = menu->helpers[0];
+  if (item && item->data && strlen(item->comment))
+  {
+    x0 = item->x + wiiu_anchor_dx(-1);
+    x1 = x0 + item->w + 6 + FONT_getWidth(item->comment, 16);
+    lo = x1 + 16;
+    if ((x >= (x0 - FOOT_PAD)) && (x <= (x1 + FOOT_PAD)) && (y >= (item->y - FOOT_PAD)) && (y <= (item->y + item->h + FOOT_PAD)))
+      return FOOT_B;
+  }
+
+  /* right comment: its text and the key at the right */
+  item = menu->helpers[1];
+  if (item && item->data && strlen(item->comment))
+  {
+    x1 = item->x + wiiu_anchor_dx(1) + item->w;
+    x0 = item->x + wiiu_anchor_dx(1) - 6 - FONT_getWidth(item->comment, 16);
+    hi = x0 - 16;
+    if ((x >= (x0 - FOOT_PAD)) && (x <= (x1 + FOOT_PAD)) && (y >= (item->y - FOOT_PAD)) && (y <= (item->y + item->h + FOOT_PAD)))
+      return FOOT_A;
+  }
+
+  /* X key, in the middle (where draw_helpers puts it) */
+  if (menu->key_x && menu->key_x[0])
+  {
+    int total = 34 + FONT_getWidth((char *)menu->key_x, 16);
+    int kx = 320 - total / 2;
+    if (kx + total > hi) kx = hi - total;
+    if (kx < lo) kx = lo;
+    if ((x >= (kx - FOOT_PAD)) && (x <= (kx + total + FOOT_PAD)) && (y >= (422 - FOOT_PAD)) && (y <= (450 + FOOT_PAD)))
+      return FOOT_X;
+  }
+  return FOOT_NONE;
+}
+#endif
+
 int GUI_UpdateMenu(gui_menu *menu)
 {
   u16 p;
@@ -931,6 +977,9 @@ int GUI_UpdateMenu(gui_menu *menu)
   int max_items = menu->max_items;
   int max_buttons = menu->max_buttons;
   gui_butn *button;
+#ifdef HW_WUP
+  int footer = FOOT_NONE;
+#endif
 
 #ifdef HW_RVL
   if (Shutdown)
@@ -995,9 +1044,25 @@ int GUI_UpdateMenu(gui_menu *menu)
         }
       }
     }
+#ifdef HW_WUP
+    /* the keys of the bottom row can be touched. The finger there does not
+       take the selected option away: it is the one the A key acts on */
+    if (wiiu_pointer_is_touch() && (selected == (max_buttons + 2)))
+    {
+      footer = GUI_FooterHit(menu, x, y);
+      if (footer && (menu->selected < max_buttons))
+        selected = menu->selected;
+    }
+    touch_last = wiiu_pointer_is_touch();
+#endif
   }
   else
   {
+#ifdef HW_WUP
+    /* after a touch nothing is selected on its own: the first option used to
+       be selected as soon as the finger had left */
+    if (!touch_last)
+#endif
     /* reinitialize selection */
     if (selected >= menu->max_buttons)
     {
@@ -1052,6 +1117,17 @@ int GUI_UpdateMenu(gui_menu *menu)
     if (!wiiu_pointer_is_touch())
       touch_scrolled = 0;
   }
+
+  /* a direction key after a touch: back to the first option, as without it */
+  if (touch_last && !m_input.ir.valid && (selected >= max_buttons) && (p & (PAD_BUTTON_UP | PAD_BUTTON_DOWN | PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT)))
+  {
+    touch_last = 0;
+    selected = 0;
+    while ((selected < (max_buttons + 2)) &&
+           (!(menu->buttons[selected].state & BUTTON_ACTIVE) ||
+            !(menu->buttons[selected].state & BUTTON_VISIBLE)))
+      selected++;
+  }
 #endif
 
   if (selected < max_buttons)
@@ -1099,6 +1175,17 @@ int GUI_UpdateMenu(gui_menu *menu)
     }
   }
 
+#ifdef HW_WUP
+  if ((p & PAD_BUTTON_A) && (footer == FOOT_B))
+  {
+    ret = -1; /* the B key of the bottom row */
+  }
+  else if ((p & PAD_BUTTON_A) && (footer == FOOT_X))
+  {
+    ret = 3; /* the X key of the bottom row */
+  }
+  else
+#endif
   if (p & PAD_BUTTON_A)
   {
     if (selected < max_buttons)
