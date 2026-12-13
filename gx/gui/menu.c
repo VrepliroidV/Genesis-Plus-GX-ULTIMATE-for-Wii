@@ -2484,6 +2484,92 @@ static void bezel_next(char (*names)[BEZEL_NAME_MAX], int count)
   }
 }
 
+#ifdef HW_WUP
+/* the NTSC Filter window (as the Bilinear Filter one): the game picture is
+   behind it with the filter of the value shown, and its title names it */
+static s16 ntsc_value;
+static char ntsc_title[32];
+static void ntsc_title_set(void)
+{
+  static const char *name[5] = {"OFF", "COMPOSITE", "S-VIDEO", "RGB", "MANUAL"};
+  sprintf (ntsc_title, "NTSC Filter: %s", name[(config.ntsc < 5) ? config.ntsc : 0]);
+}
+static void update_ntsc(void)
+{
+  config.ntsc = (ntsc_value >= 0 && ntsc_value < 5) ? ntsc_value : 0;
+  ntsc_title_set();
+  wiiu_video_frame_refresh();
+}
+#endif
+
+#ifdef HW_WUP
+/* a window over the picture of the game that is loaded (as the Bilinear
+   Filter one): cb makes the picture behind it again with each value */
+static void game_window(gui_menu *m, optioncallback cb, char *title, void *value, float step, float min, float max, u8 type)
+{
+  u16 st0 = m->arrows[0]->state;
+  u16 st1 = m->arrows[1]->state;
+  m->max_buttons = 0;
+  m->max_images = 0;
+  m->arrows[0]->state = 0;
+  m->arrows[1]->state = 0;
+  m->screenshot = 255;
+  strcpy(m->title,"");
+  GUI_OptionBox(m,cb,title,value,step,min,max,type);
+  m->max_buttons = 4;
+  m->max_images = 6;
+  m->arrows[0]->state = st0;
+  m->arrows[1]->state = st1;
+  m->screenshot = 0;
+  strcpy(m->title,"Video Settings");
+}
+
+/* the MANUAL adjustments: with a game, the window is over the game picture
+   made again with each value; without one, the window as before */
+static void ntsc_adjust(gui_menu *m, char *title, float *value, float min, float max)
+{
+  if (system_hw && !pico32x_active)
+    game_window(m,wiiu_video_frame_refresh,title,(void *)value,0.01,min,max,0);
+  else
+    GUI_OptionBox(m,0,title,(void *)value,0.01,min,max,0);
+}
+
+/* Borders window */
+static s16 borders_value;
+static char borders_title[32];
+static void borders_title_set(void)
+{
+  static const char *name[4] = {"NONE", "V ONLY", "H ONLY", "FULL"};
+  sprintf (borders_title, "Borders: %s", name[config.overscan & 3]);
+}
+static void update_borders(void)
+{
+  config.overscan = borders_value & 3;
+  borders_title_set();
+  wiiu_video_frame_refresh();
+}
+
+/* Auto Crop window */
+static s16 autocrop_value;
+static char autocrop_title[32];
+static void autocrop_title_set(void)
+{
+  static const char *name[3] = {"OFF", "FIT", "STRETCH"};
+  sprintf (autocrop_title, "Auto Crop: %s", name[(config.autocrop < 3) ? config.autocrop : 0]);
+}
+static void update_autocrop(void)
+{
+  config.autocrop = (autocrop_value >= 0 && autocrop_value < AUTOCROP_MODES) ? autocrop_value : 0;
+  autocrop_title_set();
+  wiiu_video_crop_refresh();
+}
+#else
+static void ntsc_adjust(gui_menu *m, char *title, float *value, float min, float max)
+{
+  GUI_OptionBox(m,0,title,(void *)value,0.01,min,max,0);
+}
+#endif
+
 static void videomenu ()
 {
   u16 state[2];
@@ -2774,6 +2860,16 @@ static void videomenu ()
 
       case AUTOCROP_ITEM: /*** Auto crop of black borders ***/
       {
+#ifdef HW_WUP
+        if (system_hw)
+        {
+          autocrop_value = config.autocrop;
+          autocrop_title_set();
+          game_window(m,update_autocrop,autocrop_title,(void *)&autocrop_value,1,0,AUTOCROP_MODES - 1,1);
+          config.autocrop = autocrop_value;
+        }
+        else
+#endif
         config.autocrop = (config.autocrop + 1) % AUTOCROP_MODES;
         autocrop_text(&items[AUTOCROP_ITEM]);
         break;
@@ -2857,22 +2953,26 @@ static void videomenu ()
           break;
         }
 
-        config.ntsc = (config.ntsc + 1) % 5;
-        if (config.ntsc == 1)
+        int was = config.ntsc;
+
+#ifdef HW_WUP
+        if (system_hw && !pico32x_active)
         {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: COMPOSITE");
+          /* a window over the game picture: the filter is seen as it is changed */
+          ntsc_value = config.ntsc;
+          ntsc_title_set();
+          game_window(m,update_ntsc,ntsc_title,(void *)&ntsc_value,1,0,4,1);
+          ntsc_title_set();
         }
-        else if (config.ntsc == 2)
+        else
+#endif
         {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: S-VIDEO");
+          config.ntsc = (config.ntsc + 1) % 5;
         }
-        else if (config.ntsc == 3)
+
+        if ((was != 4) && (config.ntsc == 4))
         {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: RGB");
-        }
-        else if (config.ntsc == 4)
-        {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: MANUAL");
+          /* MANUAL: the five adjustments are shown after the filter */
           strcpy(items[VI_OFFSET+5+2].text, items[VI_OFFSET+2].text);
           strcpy(items[VI_OFFSET+5+3].text, items[VI_OFFSET+3].text);
           strcpy(items[VI_OFFSET+5+4].text, items[VI_OFFSET+4].text);
@@ -2896,9 +2996,9 @@ static void videomenu ()
           ntsc_offset = 5;
           m->max_items  = VI_OFFSET + 11 + (config.aspect == 0);
         }
-        else
+        else if ((was == 4) && (config.ntsc != 4))
         {
-          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: OFF");
+          /* the lines of the other settings come back */
           strcpy(items[VI_OFFSET+2].text, items[VI_OFFSET+5+2].text);
           strcpy(items[VI_OFFSET+3].text, items[VI_OFFSET+5+3].text);
           strcpy(items[VI_OFFSET+4].text, items[VI_OFFSET+5+4].text);
@@ -2912,36 +3012,57 @@ static void videomenu ()
           ntsc_offset = 0;
           m->max_items  = VI_OFFSET + 6 + (config.aspect == 0);
         }
+
+        if (config.ntsc == 1)
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: COMPOSITE");
+        else if (config.ntsc == 2)
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: S-VIDEO");
+        else if (config.ntsc == 3)
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: RGB");
+        else if (config.ntsc == 4)
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: MANUAL");
+        else
+          sprintf (items[VI_OFFSET+1].text, "NTSC Filter: OFF");
         break;
       }
 
       case VI_OFFSET+2: /*** NTSC Sharpness ***/
-        GUI_OptionBox(m,0,"NTSC Sharpness",(void *)&config.ntsc_sharpness,0.01,-1.0,1.0,0);
+        ntsc_adjust(m,"NTSC Sharpness",&config.ntsc_sharpness,-1.0,1.0);
         sprintf(items[VI_OFFSET+2].text, "NTSC Sharpness: %1.2f", config.ntsc_sharpness);
         break;
 
       case VI_OFFSET+3: /*** NTSC Resolution ***/
-        GUI_OptionBox(m,0,"NTSC Resolution",(void *)&config.ntsc_resolution,0.01,0.0,1.0,0);
+        ntsc_adjust(m,"NTSC Resolution",&config.ntsc_resolution,0.0,1.0);
         sprintf(items[VI_OFFSET+3].text, "NTSC Resolution: %1.2f", config.ntsc_resolution);
         break;
 
       case VI_OFFSET+4: /*** NTSC Artifacts ***/
-        GUI_OptionBox(m,0,"NTSC Artifacts",(void *)&config.ntsc_artifacts,0.01,-1.0,0.0,0);
+        ntsc_adjust(m,"NTSC Artifacts",&config.ntsc_artifacts,-1.0,0.0);
         sprintf(items[VI_OFFSET+4].text, "NTSC Artifacts: %1.2f", config.ntsc_artifacts);
         break;
 
       case VI_OFFSET+5: /*** NTSC Color Bleed ***/
-        GUI_OptionBox(m,0,"NTSC Color Bleed",(void *)&config.ntsc_bleed,0.01,-1.0,1.0,0);
+        ntsc_adjust(m,"NTSC Color Bleed",&config.ntsc_bleed,-1.0,1.0);
         sprintf(items[VI_OFFSET+5].text, "NTSC Color Bleed: %1.2f", config.ntsc_bleed);
         break;
 
       case VI_OFFSET+6: /*** NTSC Color Fringing ***/
-        GUI_OptionBox(m,0,"NTSC Color Fringing",(void *)&config.ntsc_fringing,0.01,-1.0,1.0,0);
+        ntsc_adjust(m,"NTSC Color Fringing",&config.ntsc_fringing,-1.0,1.0);
         sprintf(items[VI_OFFSET+6].text, "NTSC Color Fringing: %1.2f", config.ntsc_fringing);
         break;
 
       case VI_OFFSET+7: /*** overscan emulation ***/
       {
+#ifdef HW_WUP
+        if (system_hw && !pico32x_active)
+        {
+          borders_value = config.overscan & 3;
+          borders_title_set();
+          game_window(m,update_borders,borders_title,(void *)&borders_value,1,0,3,1);
+          config.overscan = borders_value & 3;
+        }
+        else
+#endif
         config.overscan = (config.overscan + 1) & 3;
         if (config.overscan == 3)
           sprintf (items[VI_OFFSET+ntsc_offset+2].text, "Borders: FULL");
