@@ -11,7 +11,6 @@
 ### Fixes
 - Per-Game settings: the settings of a game with Per-Game ON no longer pass to the next game you open. The next game starts with the global settings, unless it has its own. If a game that never had Per-Game kept a `.cfg` made by this bug, delete it. (#15)
 - Recent games: the games of the USB drive are not in the list while ROM Load Device is SD only (they gave an error when started). They are back when USB, or SD + USB, is on.
-- NTSC Filter: going from MANUAL to RGB, S-VIDEO or COMPOSITE now brings back the options after it (Borders, Aspect, Screen Position and the others) as it did when going to OFF.
 
 ### Install
 Copy `genplus_wiiu.wuhb` to `sd:/wiiu/apps/` (Aroma required).
