@@ -176,6 +176,16 @@ gui_input m_input;
 #ifdef HW_RVL
 #ifdef HW_WUP
 extern int wiiu_pointer_is_touch(void);
+extern int wiiu_touch_down(void);
+
+/* touch screen on the arrows of the lists: how much taller their zone is (the
+   bars are 32 pixels), the frames before the finger held on one starts to
+   scroll, and the frames between two lines */
+#define ARROW_TOUCH_MARGIN  18
+#define ARROW_HOLD_FRAMES   20
+#define ARROW_REPEAT_FRAMES 6
+static int touch_hold;      /* frames the finger has been held on an arrow */
+static int touch_scrolled;  /* it scrolled while held: its lift is not a click */
 #endif
 
 /* the pointer of the Wii Remote; not drawn when the GamePad touch screen is
@@ -967,7 +977,17 @@ int GUI_UpdateMenu(gui_menu *menu)
       {
         if ((button->state & BUTTON_ACTIVE) && (button->state & BUTTON_VISIBLE))
         {
-          if ((x<=(button->x+button->w))&&(y>=button->y)&&(y<=(button->y+button->h)))
+          int ytop = button->y, ybottom = button->y + button->h;
+#ifdef HW_WUP
+          /* a finger is wider than the bar of an arrow: with the touch screen
+             its zone reaches up to the items next to it */
+          if (wiiu_pointer_is_touch())
+          {
+            ytop -= ARROW_TOUCH_MARGIN;
+            ybottom += ARROW_TOUCH_MARGIN;
+          }
+#endif
+          if ((x<=(button->x+button->w))&&(y>=ytop)&&(y<=ybottom))
           {
             selected = max_buttons + i;
             break;
@@ -996,6 +1016,43 @@ int GUI_UpdateMenu(gui_menu *menu)
   /* update menu */
   p = m_input.keys;
   GUI_PlayerInput(&p);
+
+#ifdef HW_WUP
+  /* the finger held on an arrow keeps scrolling the list (the click comes
+     when it is lifted, one line for each, which takes many touches to cross
+     a long list); the lift that ends a scroll is not a click */
+  if (p & PAD_BUTTON_A)
+  {
+    if (touch_scrolled)
+      p &= ~PAD_BUTTON_A;
+    touch_scrolled = 0;
+    touch_hold = 0;
+  }
+  else if (wiiu_pointer_is_touch() && wiiu_touch_down() && ((selected == max_buttons) || (selected == (max_buttons + 1))))
+  {
+    touch_hold++;
+    if ((touch_hold >= ARROW_HOLD_FRAMES) && (((touch_hold - ARROW_HOLD_FRAMES) % ARROW_REPEAT_FRAMES) == 0))
+    {
+      if ((selected == max_buttons) && (menu->offset > 0))
+      {
+        menu->offset --;
+        touch_scrolled = 1;
+      }
+      else if ((selected == (max_buttons + 1)) && ((menu->offset + max_buttons) < max_items))
+      {
+        menu->offset ++;
+        touch_scrolled = 1;
+      }
+    }
+  }
+  else
+  {
+    touch_hold = 0;
+    /* the lift that ends a scroll arrives two scans after the finger left */
+    if (!wiiu_pointer_is_touch())
+      touch_scrolled = 0;
+  }
+#endif
 
   if (selected < max_buttons)
   {

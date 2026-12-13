@@ -137,9 +137,11 @@ s32 WPAD_ScanPads(void)
       touch_frames = 6;
       wiiu_menu_point(t->tx, t->ty, &touch_x, &touch_y);
     }
-    else if (touch_frames == 6)
+    else if (touch_frames == 5)
     {
-      /* finger lifted: A on the button under it */
+      /* finger lifted for two scans in a row: A on the button under it (a
+         touch that only drops for one scan while the finger moves or rolls
+         is not a tap, it used to click whatever was under the last point) */
       touch_tap = 1;
       touch_frames--;
     }
@@ -168,6 +170,11 @@ s32 WPAD_ScanPads(void)
 int wiiu_pointer_is_touch(void)
 {
   return touch_pointer;
+}
+
+int wiiu_touch_down(void)
+{
+  return wiiu_drc()->touch;
 }
 
 s32 WPAD_Probe(s32 chan, u32 *type)
