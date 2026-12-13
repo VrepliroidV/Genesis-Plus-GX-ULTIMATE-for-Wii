@@ -2369,12 +2369,22 @@ static void autocrop_text(gui_item *item)
     sprintf (item->text, "Auto Crop: STRETCH");
   else
     sprintf (item->text, "Auto Crop: OFF");
+#ifdef HW_WUP
+  /* only the borders around the game picture, never what is inside it */
+  if (config.autocrop == AUTOCROP_FIT)
+    strcpy (item->comment, "Crop the game borders, keep pixel shape");
+  else if (config.autocrop == AUTOCROP_STRETCH)
+    strcpy (item->comment, "Crop the game borders, fill the frame");
+  else
+    strcpy (item->comment, "Crop the borders around the game picture");
+#else
   if (config.autocrop == AUTOCROP_FIT)
     strcpy (item->comment, "Crop borders and black bars, keep pixel shape");
   else if (config.autocrop == AUTOCROP_STRETCH)
     strcpy (item->comment, "Crop borders and black bars, fill the frame");
   else
     strcpy (item->comment, "Crop the borders and black bars of the game");
+#endif
 }
 
 static void autocrop_scale_text(gui_item *item)
