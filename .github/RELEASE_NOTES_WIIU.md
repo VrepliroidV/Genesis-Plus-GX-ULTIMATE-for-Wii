@@ -1,7 +1,7 @@
 ## Genesis Plus GX ULTIMATE for Wii U — v1.2.0
 
 ### New
-- Bilinear Filter: SHARP. A third value, besides OFF and ON. It scales the picture up by a whole number and then smooths it down, so the pixels keep the same size without blurring, the option now shows a live window over the game, with the name of the filter.
+- Bilinear Filter: SHARP. A third value, besides OFF and ON. It scales the picture up by a whole number and then smooths it down, so the pixels keep the same size without blurring. The option now shows a live window over the game, with the name of the filter.
 - GamePad touch screen:
   - The pointer cursor is no longer drawn when the touch screen is used.
   - Holding a finger on the up/down arrows of a list scrolls it. The arrows are also easier to hit.
