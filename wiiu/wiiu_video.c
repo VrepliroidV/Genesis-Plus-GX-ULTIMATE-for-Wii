@@ -217,7 +217,12 @@ static gx_texture *texture_from_surface(SDL_Surface *s)
   LOCK();
   t->surf = rgba;
   t->tex = SDL_CreateTextureFromSurface(renderer, rgba);
-  if (t->tex) SDL_SetTextureBlendMode(t->tex, SDL_BLENDMODE_BLEND);
+  if (t->tex)
+  {
+    SDL_SetTextureBlendMode(t->tex, SDL_BLENDMODE_BLEND);
+    /* the menu art is drawn at x1.5 of its 640x480 size: smoothed, not as blocks */
+    SDL_SetTextureScaleMode(t->tex, SDL_ScaleModeLinear);
+  }
   UNLOCK();
 
   texture->data = (u8 *)t;
@@ -688,7 +693,12 @@ void gxTextureRound(gx_texture *texture, int w, int h, float r, float hole)
   LOCK();
   if (t->tex) SDL_DestroyTexture(t->tex);
   t->tex = SDL_CreateTextureFromSurface(renderer, t->surf);
-  if (t->tex) SDL_SetTextureBlendMode(t->tex, SDL_BLENDMODE_BLEND);
+  if (t->tex)
+  {
+    SDL_SetTextureBlendMode(t->tex, SDL_BLENDMODE_BLEND);
+    /* the menu art is drawn at x1.5 of its 640x480 size: smoothed, not as blocks */
+    SDL_SetTextureScaleMode(t->tex, SDL_ScaleModeLinear);
+  }
   UNLOCK();
 }
 
