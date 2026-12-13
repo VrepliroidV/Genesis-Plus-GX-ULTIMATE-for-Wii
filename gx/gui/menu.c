@@ -2498,37 +2498,78 @@ static void update_ntsc(void)
 {
   config.ntsc = (ntsc_value >= 0 && ntsc_value < 5) ? ntsc_value : 0;
   ntsc_title_set();
-  wiiu_video_ntsc_refresh();
+  wiiu_video_frame_refresh();
 }
 #endif
 
 #ifdef HW_WUP
+/* a window over the picture of the game that is loaded (as the Bilinear
+   Filter one): cb makes the picture behind it again with each value */
+static void game_window(gui_menu *m, optioncallback cb, char *title, void *value, float step, float min, float max, u8 type)
+{
+  u16 st0 = m->arrows[0]->state;
+  u16 st1 = m->arrows[1]->state;
+  m->max_buttons = 0;
+  m->max_images = 0;
+  m->arrows[0]->state = 0;
+  m->arrows[1]->state = 0;
+  m->screenshot = 255;
+  strcpy(m->title,"");
+  GUI_OptionBox(m,cb,title,value,step,min,max,type);
+  m->max_buttons = 4;
+  m->max_images = 6;
+  m->arrows[0]->state = st0;
+  m->arrows[1]->state = st1;
+  m->screenshot = 0;
+  strcpy(m->title,"Video Settings");
+}
+
 /* the MANUAL adjustments: with a game, the window is over the game picture
    made again with each value; without one, the window as before */
 static void ntsc_adjust(gui_menu *m, char *title, float *value, float min, float max)
 {
   if (system_hw && !pico32x_active)
-  {
-    u16 st0 = m->arrows[0]->state;
-    u16 st1 = m->arrows[1]->state;
-    m->max_buttons = 0;
-    m->max_images = 0;
-    m->arrows[0]->state = 0;
-    m->arrows[1]->state = 0;
-    m->screenshot = 255;
-    strcpy(m->title,"");
-    GUI_OptionBox(m,wiiu_video_ntsc_refresh,title,(void *)value,0.01,min,max,0);
-    m->max_buttons = 4;
-    m->max_images = 6;
-    m->arrows[0]->state = st0;
-    m->arrows[1]->state = st1;
-    m->screenshot = 0;
-    strcpy(m->title,"Video Settings");
-  }
+    game_window(m,wiiu_video_frame_refresh,title,(void *)value,0.01,min,max,0);
   else
-  {
     GUI_OptionBox(m,0,title,(void *)value,0.01,min,max,0);
-  }
+}
+
+/* Borders window */
+static s16 borders_value;
+static char borders_title[32];
+static void borders_title_set(void)
+{
+  static const char *name[4] = {"NONE", "V ONLY", "H ONLY", "FULL"};
+  sprintf (borders_title, "Borders: %s", name[config.overscan & 3]);
+}
+static void update_borders(void)
+{
+  config.overscan = borders_value & 3;
+  borders_title_set();
+  wiiu_video_frame_refresh();
+}
+
+/* LCD Ghosting window */
+static s16 lcd_value;
+static void update_lcd(void)
+{
+  config.lcd = (lcd_value * 255) / 100;
+  wiiu_video_frame_refresh();
+}
+
+/* Auto Crop window */
+static s16 autocrop_value;
+static char autocrop_title[32];
+static void autocrop_title_set(void)
+{
+  static const char *name[3] = {"OFF", "FIT", "STRETCH"};
+  sprintf (autocrop_title, "Auto Crop: %s", name[(config.autocrop < 3) ? config.autocrop : 0]);
+}
+static void update_autocrop(void)
+{
+  config.autocrop = (autocrop_value >= 0 && autocrop_value < AUTOCROP_MODES) ? autocrop_value : 0;
+  autocrop_title_set();
+  wiiu_video_crop_refresh();
 }
 #else
 static void ntsc_adjust(gui_menu *m, char *title, float *value, float min, float max)
@@ -2827,6 +2868,16 @@ static void videomenu ()
 
       case AUTOCROP_ITEM: /*** Auto crop of black borders ***/
       {
+#ifdef HW_WUP
+        if (system_hw)
+        {
+          autocrop_value = config.autocrop;
+          autocrop_title_set();
+          game_window(m,update_autocrop,autocrop_title,(void *)&autocrop_value,1,0,AUTOCROP_MODES - 1,1);
+          config.autocrop = autocrop_value;
+        }
+        else
+#endif
         config.autocrop = (config.autocrop + 1) % AUTOCROP_MODES;
         autocrop_text(&items[AUTOCROP_ITEM]);
         break;
@@ -2889,6 +2940,15 @@ static void videomenu ()
         }
 
         int16 ratio = ((config.lcd * 100) + 254) / 255;
+#ifdef HW_WUP
+        if (system_hw && !pico32x_active)
+        {
+          lcd_value = ratio;
+          game_window(m,update_lcd,"LCD Ghosting Ratio (%)",(void *)&lcd_value,1,0,100,1);
+          ratio = lcd_value;
+        }
+        else
+#endif
         GUI_OptionBox(m,0,"LCD Ghosting Ratio (%)",(void *)&ratio,1,0,100,1);
         if (ratio > 0)
         {
@@ -2918,22 +2978,8 @@ static void videomenu ()
           /* a window over the game picture: the filter is seen as it is changed */
           ntsc_value = config.ntsc;
           ntsc_title_set();
-          state[0] = m->arrows[0]->state;
-          state[1] = m->arrows[1]->state;
-          m->max_buttons = 0;
-          m->max_images = 0;
-          m->arrows[0]->state = 0;
-          m->arrows[1]->state = 0;
-          m->screenshot = 255;
-          strcpy(m->title,"");
-          GUI_OptionBox(m,update_ntsc,ntsc_title,(void *)&ntsc_value,1,0,4,1);
+          game_window(m,update_ntsc,ntsc_title,(void *)&ntsc_value,1,0,4,1);
           ntsc_title_set();
-          m->max_buttons = 4;
-          m->max_images = 6;
-          m->arrows[0]->state = state[0];
-          m->arrows[1]->state = state[1];
-          m->screenshot = 0;
-          strcpy(m->title,"Video Settings");
         }
         else
 #endif
@@ -3024,6 +3070,16 @@ static void videomenu ()
 
       case VI_OFFSET+7: /*** overscan emulation ***/
       {
+#ifdef HW_WUP
+        if (system_hw && !pico32x_active)
+        {
+          borders_value = config.overscan & 3;
+          borders_title_set();
+          game_window(m,update_borders,borders_title,(void *)&borders_value,1,0,3,1);
+          config.overscan = borders_value & 3;
+        }
+        else
+#endif
         config.overscan = (config.overscan + 1) & 3;
         if (config.overscan == 3)
           sprintf (items[VI_OFFSET+ntsc_offset+2].text, "Borders: FULL");

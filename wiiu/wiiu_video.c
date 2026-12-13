@@ -2071,6 +2071,15 @@ static void ntsc_setup(void)
   }
 }
 
+/* the width of the borders of the picture (Borders: H ONLY, FULL) */
+static void viewport_x_set(void)
+{
+  if ((system_hw == SYSTEM_GG) && !config.gg_extra)
+    bitmap.viewport.x = (config.overscan & 2) ? 14 : -48;
+  else
+    bitmap.viewport.x = (config.overscan & 2) * 7;
+}
+
 /* Menu mode -> Emulation mode */
 void gx_video_Start(void)
 {
@@ -2080,10 +2089,7 @@ void gx_video_Start(void)
 
   gc_pal = ((config.tv_mode == 1) || ((config.tv_mode == 2) && vdp_pal)) ? 1 : 0;
 
-  if ((system_hw == SYSTEM_GG) && !config.gg_extra)
-    bitmap.viewport.x = (config.overscan & 2) ? 14 : -48;
-  else
-    bitmap.viewport.x = (config.overscan & 2) * 7;
+  viewport_x_set();
 
   bitmap.viewport.changed = 3;
 
@@ -2222,11 +2228,12 @@ void wiiu_video_gamma_refresh(void)
   UNLOCK();
 }
 
-/* NTSC Filter window: the filter is applied while the game draws its lines,
-   so the picture behind the menu is made again by running one frame of the
-   game with the new setting, then the game goes back to where it was (state
-   saved before and loaded after) */
-void wiiu_video_ntsc_refresh(void)
+/* The windows of the Video Settings (NTSC Filter and its adjustments, LCD
+   Ghosting, Borders): these settings are applied while the game draws its
+   lines, so the picture behind the menu is made again by running one frame of
+   the game with the new setting, then the game goes back to where it was
+   (state saved before and loaded after) */
+void wiiu_video_frame_refresh(void)
 {
   unsigned char *buf;
 
@@ -2240,7 +2247,8 @@ void wiiu_video_ntsc_refresh(void)
   if (state_save(buf) > 0)
   {
     ntsc_setup();
-    bitmap.viewport.changed |= 1;
+    viewport_x_set();
+    bitmap.viewport.changed |= 3;
 
     if (system_hw == SYSTEM_MCD)
       system_frame_scd(0);
@@ -2261,6 +2269,16 @@ void wiiu_video_ntsc_refresh(void)
   }
 
   free(buf);
+}
+
+/* Auto Crop window: the borders cut are worked out again with the new mode */
+void wiiu_video_crop_refresh(void)
+{
+  if (!captured)
+    return;
+  LOCK();
+  crop_update();
+  UNLOCK();
 }
 
 void wiiu_video_present(void)
