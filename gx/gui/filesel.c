@@ -357,6 +357,12 @@ static const char *Cart_dir[FILETYPE_MAX] =
    one picked is copied as the cover of the game. The folder of the games and
    the place in its list are kept to go back to. */
 static int image_mode = 0;
+#ifdef HW_WUP
+/* the buttons in the middle of the bottom row (Device, Custom Cover, Use this
+   folder), where they were drawn: to touch them */
+static int foot_count = 0;
+static int foot_x0[2], foot_x1[2], foot_key[2];
+#endif
 static int cover_btn_ok = 0;                  /* a browser of a system: X sets a cover */
 static char image_rom_dir[MAXPATHLEN];        /* the folder of the games */
 static char image_last_dir[2][MAXPATHLEN];    /* where an image was last picked, on the SD card and on the USB drive */
@@ -695,9 +701,13 @@ static void selector_cb(void)
       x = lo + ((hi - lo) - total) / 2;
     if (x < lo) x = lo;
 
+    foot_count = 0;
     for (i = 0; i < n; i++)
     {
       if (i > 0) x += 20;
+      foot_x0[foot_count] = x;
+      foot_x1[foot_count] = x + 34 + FONT_getWidth(btn[i].text, 16);
+      foot_key[foot_count++] = (btn[i].key == &key_y) ? FOOT_Y : FOOT_X;
       if (!*btn[i].key)
         *btn[i].key = gxTextureOpenPNG(btn[i].png, 0);
       if (*btn[i].key)
@@ -1225,7 +1235,7 @@ int FileSelector(int type)
       y = m_input.ir.y;
 
       /* draw wiimote pointer */
-      gxDrawTextureRotate(w_pointer, x-w_pointer->width/2, y-w_pointer->height/2, w_pointer->width, w_pointer->height,m_input.ir.angle,255);
+      GUI_DrawPointer(x, y);
 
       /* ensure we are in the selectable area */
       if ((x < 380) && (y >= 108) && (y <= 368))
@@ -1274,6 +1284,24 @@ int FileSelector(int type)
 
     p = m_input.keys;
     GUI_PlayerInput(&p);
+
+#ifdef HW_WUP
+    /* a tap with the touch screen on a key of the bottom row is that key */
+    if ((p & PAD_BUTTON_A) && m_input.ir.valid && wiiu_pointer_is_touch() && (m->selected == (m->max_buttons + 2)))
+    {
+      int f = GUI_FooterHit(m, x, y);
+      for (i = 0; !f && (i < foot_count); i++)
+        if ((x >= (foot_x0[i] - 10)) && (x <= (foot_x1[i] + 10)) && (y >= 412) && (y <= 460))
+          f = foot_key[i];
+      if (f == FOOT_A)
+        m->selected = -1;
+      else if (f)
+      {
+        p &= ~PAD_BUTTON_A;
+        p |= (f == FOOT_B) ? PAD_BUTTON_B : ((f == FOOT_X) ? PAD_BUTTON_X : PAD_BUTTON_Y);
+      }
+    }
+#endif
 
     /* highlight next item */
     if (p & PAD_BUTTON_DOWN)
