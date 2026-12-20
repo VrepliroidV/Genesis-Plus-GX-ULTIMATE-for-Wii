@@ -22,7 +22,9 @@
 
 extern int pico32x_active;           /* a 32X game is loaded */
 
-extern int  pico32x_is_32x_file(const char *filename); /* .32x, or a .zip with a .32x */
+extern int  pico32x_is_32x_file(const char *filename); /* .32x, a .zip with a .32x, or a
+                                                          Mega CD 32X disc (.cue .iso .bin .img .chd) */
+extern const char *gx_cd_bios_path(int region);        /* Mega CD BIOS for PicoDrive: 0 USA, 1 EUR, 2 JPN */
 extern int  pico32x_load(const char *filename);        /* 1: loaded */
 extern void pico32x_unload(void);
 extern void pico32x_start(void);                       /* after the game was loaded (reloadrom) */
@@ -69,6 +71,8 @@ extern void pico32x_options_changed(void);   /* PicoDrive takes the settings aga
 #define PICO32X_M68K_AUTO_OC_MAX 100   /* 68k overclock when it is turned on without one */
 extern void pico32x_autooc_reset(void);       /* no overclock until the game settles */
 extern int  pico32x_autooc_text(char *text, int size); /* on-screen state, 0 when off */
+extern int  pico32x_prof_text(char *text, int size);   /* diagnostic build: where the frame time goes */
+extern void pico32x_prof_save(void);                   /* diagnostic build: the log to the file (menu) */
 extern int  pico32x_sh2_speed(int slave);     /* speed in use, percent */
 extern int  pico32x_m68k_overclock(void);     /* 68k overclock in use, percent (0 off) */
 
