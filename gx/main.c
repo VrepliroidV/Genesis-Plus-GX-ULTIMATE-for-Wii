@@ -192,14 +192,14 @@ static void run_frames(int (*frame)(void), int is_32x)
     wiiu_emu_start(frame);
     if (drawn)
     {
-      /* fast-forward (audioSync off): the picture is shown at most once
-         a TV frame, as showing it waits for the vertical blank (VSYNC)
-         and would keep the game at its normal speed */
-      uint64_t now = wiiu_time_us();
-      if ((audioSync & AUDIO_WAIT) || ((now - shown) >= 16000))
+      /* fast-forward (audioSync off): the picture is shown about once a
+         TV frame, as showing it waits for the vertical blank (VSYNC) and
+         would keep the game at its normal speed. The time is taken after
+         showing it: that wait is not counted as time of the game. */
+      if ((audioSync & AUDIO_WAIT) || ((wiiu_time_us() - shown) >= 14000))
       {
         wiiu_video_present();
-        shown = now;
+        shown = wiiu_time_us();
       }
     }
     gx_audio_Update(AUDIO_WAIT);
