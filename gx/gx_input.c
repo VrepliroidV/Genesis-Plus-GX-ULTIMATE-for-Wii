@@ -931,6 +931,7 @@ static void wpad_update(s8 chan, u8 i, u32 exp)
 
     p = WiiDRC_ButtonsHeld();
 
+#ifndef HW_WUP /* the Wii U: wiiu_fastforward_held, in gx_input_UpdateEmu */
     /* Default fast-forward key combo */
     if (WiiDRC_ButtonsDown() & WIIDRC_BUTTON_HOME)
     {
@@ -941,6 +942,7 @@ static void wpad_update(s8 chan, u8 i, u32 exp)
         return;
       }
     }
+#endif
 
     /* Left Analog Stick */
     x = (WiiDRC_lStickX() * 128) / 75;
@@ -2026,9 +2028,27 @@ void gx_input_UpdateEmu(void)
   /* Update Wii controllers status */
   WPAD_ScanPads();
 
+#ifdef HW_WUP
+  /* Fast-forward on and off: R3 (GamePad, Pro Controller), - and + (Wii
+     Remote, Classic Controller). Not with HOME, which the Wii U takes. */
+  {
+    static int ff_held;
+    int held = wiiu_fastforward_held();
+    if (held && !ff_held)
+    {
+      ff_held = 1;
+      audioSync ^= AUDIO_WAIT;
+      videoSync = (audioSync && config.vsync && (gc_pal != vdp_pal)) ? VIDEO_WAIT : 0;
+      return;
+    }
+    ff_held = held;
+  }
+#endif
+
   /* Default Wii controller menu keys */
   if (WPAD_ButtonsDown(0) & (WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME))
   {
+#ifndef HW_WUP
     /* Default fast-forward key combo */
     if (WPAD_ButtonsHeld(0) & (WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_MINUS))
     {
@@ -2036,6 +2056,7 @@ void gx_input_UpdateEmu(void)
       videoSync = (audioSync && config.vsync && (gc_pal != vdp_pal)) ? VIDEO_WAIT : 0;
       return;
     }
+#endif
 
     /* Return to main menu */
     ConfigRequested = 1;
