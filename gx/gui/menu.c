@@ -907,58 +907,156 @@ enum { PREF_SCREEN_W = 9, PREF_CD_LEDS, PREF_FPS, PREF_ANALOG, PREF_TIMEOUT, PRE
  * new version: the file is replaced as the app closes.
  ****************************************************************************/
 
-/* the release notes, wrapped in lines of the text window */
+/* the release notes: a large window, the text on the left, wrapped to its
+   width, headings in yellow; Up/Down scroll it, A or B closes it */
+#define NOTES_MAX   160
+#define NOTES_SIZE  16
+#define NOTES_LINE  20
+#define NOTES_X     30
+#define NOTES_Y     28
+#define NOTES_W     580
+#define NOTES_H     424
+#define NOTES_TOP   56
+
+static char notes_line[NOTES_MAX][120];
+static u8 notes_head[NOTES_MAX];
+
+/* the text of one paragraph cut in lines of the window's width */
+static int notes_wrap(int n, const char *p, int len, int head, int indent)
+{
+  char word[120];
+  int first = 1;
+
+  while ((len > 0) && (n < NOTES_MAX))
+  {
+    int cut = 0, last = 0;
+    /* the lines after the first of an item start under its text */
+    int pad = (indent && !first) ? 2 : 0;
+    int maxw = NOTES_W - 40 - (pad ? FONT_getWidth("- ", NOTES_SIZE) : 0);
+    /* the longest piece that fits, cut at a space */
+    while (cut < len && cut < 110)
+    {
+      memcpy(word, p, cut + 1);
+      word[cut + 1] = 0;
+      if (FONT_getWidth(word, NOTES_SIZE) > maxw) break;
+      cut++;
+      if ((cut == len) || (p[cut] == ' ')) last = cut;
+    }
+    if (!last) last = cut ? cut : 1;
+    snprintf(notes_line[n], sizeof(notes_line[n]), "%*s%.*s", pad, "", last, p);
+    notes_head[n++] = head;
+    first = 0;
+    p += last;
+    len -= last;
+    while ((len > 0) && (*p == ' ')) { p++; len--; }
+  }
+  return n;
+}
+
 static void update_notes(gui_menu *parent, const char *tag)
 {
-  static char lines[24][64];
-  char title[64];
+  char title[64], buf[200];
   const char *p = wiiu_update_notes();
-  int n = 0;
+  int n = 0, top = 0, rows, i, quit = 0;
+  gx_texture *window = gxTextureOpenPNG(Frame_s1_png, 0);
+  gx_texture *bar = gxTextureOpenPNG(Frame_s1_title_png, 0);
 
-  while (*p && (n < 24))
+  while (*p && (n < NOTES_MAX))
   {
     const char *e = strchr(p, '\n');
     int len = e ? (int)(e - p) : (int)strlen(p);
-    /* markdown marks are not shown */
-    while ((len > 0) && ((*p == '#') || (*p == '*') || (*p == ' ')))
+    int head = 0, indent = 0, o = 0;
+
+    /* a markdown line: # heading, - item, **bold** */
+    while ((len > 0) && (*p == ' ')) { p++; len--; }
+    if ((len > 0) && (*p == '#'))
     {
-      p++;
-      len--;
+      head = 1;
+      while ((len > 0) && ((*p == '#') || (*p == ' '))) { p++; len--; }
     }
-    if (len == 0)
+    else if ((len > 1) && ((*p == '-') || (*p == '*')) && (p[1] == ' '))
+      indent = 1;
+    for (i = 0; (i < len) && (o < (int)sizeof(buf) - 1); i++)
     {
-      if (n && lines[n - 1][0]) lines[n++][0] = 0;
+      if ((p[i] == '*') && (p[i + 1] == '*')) { i++; continue; }
+      if (p[i] == '`') continue;
+      buf[o++] = p[i];
     }
-    while ((len > 0) && (n < 24))
+    buf[o] = 0;
+
+    if (!o)
     {
-      int cut = len;
-      if (cut > 60)
-      {
-        cut = 60;
-        while ((cut > 20) && (p[cut] != ' ')) cut--;
-      }
-      memcpy(lines[n], p, cut);
-      lines[n][cut] = 0;
-      {
-        /* bold marks inside the line */
-        char *q;
-        while ((q = strstr(lines[n], "**")) != NULL) memmove(q, q + 2, strlen(q + 2) + 1);
-      }
-      n++;
-      p += cut;
-      len -= cut;
-      while ((len > 0) && (*p == ' ')) { p++; len--; }
+      /* one empty line between paragraphs */
+      if (n && notes_line[n - 1][0]) { notes_line[n][0] = 0; notes_head[n++] = 0; }
+    }
+    else
+    {
+      /* a space before a heading */
+      if (head && n && notes_line[n - 1][0] && (n < NOTES_MAX)) { notes_line[n][0] = 0; notes_head[n++] = 0; }
+      n = notes_wrap(n, buf, o, head, indent);
     }
     p += len;
     if (*p == '\n') p++;
   }
+  while (n && !notes_line[n - 1][0]) n--;
   if (!n)
   {
-    snprintf(lines[0], 64, "No release notes.");
+    snprintf(notes_line[0], sizeof(notes_line[0]), "No release notes.");
+    notes_head[0] = 0;
     n = 1;
   }
   snprintf(title, sizeof(title), "What's new in %s", tag);
-  GUI_TextWindow(parent, title, lines, n, 15);
+  rows = (NOTES_H - NOTES_TOP - 44) / NOTES_LINE;
+
+  while (!quit)
+  {
+    int y = NOTES_Y + NOTES_TOP + 10 + NOTES_SIZE;
+
+    GUI_DrawMenu(parent);
+    if (window) gxDrawTexture(window, NOTES_X, NOTES_Y, NOTES_W, NOTES_H, 240);
+    if (bar) gxDrawTexture(bar, NOTES_X, NOTES_Y, NOTES_W, NOTES_TOP, 255);
+    FONT_writeCenter(title, 20, NOTES_X, NOTES_X + NOTES_W, NOTES_Y + (NOTES_TOP - 20) / 2 + 20, (GXColor)WHITE);
+
+    for (i = 0; (i < rows) && (top + i < n); i++)
+    {
+      GXColor c = notes_head[top + i] ? (GXColor){0xff, 0xd8, 0x40, 0xff} : (GXColor)WHITE;
+      FONT_write(notes_line[top + i], NOTES_SIZE, NOTES_X + 20, y + i * NOTES_LINE, NOTES_W - 40, c);
+    }
+
+    /* the keys, and where the text is */
+    if (n > rows)
+      snprintf(buf, sizeof(buf), "Up/Down: Scroll   A/B: Back   (%d-%d of %d)", top + 1,
+               (top + rows < n) ? top + rows : n, n);
+    else
+      snprintf(buf, sizeof(buf), "A/B: Back");
+    FONT_writeCenter(buf, 14, NOTES_X, NOTES_X + NOTES_W, NOTES_Y + NOTES_H - 16, (GXColor){0xb0, 0xb0, 0xb0, 0xff});
+
+    gxSetScreen();
+
+    if (m_input.keys & PAD_BUTTON_UP)
+    {
+      if (top > 0) top--;
+    }
+    else if (m_input.keys & PAD_BUTTON_DOWN)
+    {
+      if (top + rows < n) top++;
+    }
+    else if (m_input.keys & PAD_BUTTON_LEFT)
+    {
+      top -= rows;
+      if (top < 0) top = 0;
+    }
+    else if (m_input.keys & PAD_BUTTON_RIGHT)
+    {
+      top += rows;
+      if (top > n - rows) top = (n > rows) ? n - rows : 0;
+    }
+    else if (m_input.keys & (PAD_BUTTON_A | PAD_BUTTON_B))
+      quit = 1;
+  }
+
+  gxTextureClose(&window);
+  gxTextureClose(&bar);
 }
 
 /* the download, its progress in the message box: 1 downloaded */
