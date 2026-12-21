@@ -1,16 +1,15 @@
-## Genesis Plus GX ULTIMATE for Wii U — v1.3.0
+## Genesis Plus GX ULTIMATE for Wii U — v1.4.0
+
+Brings in versions 1.2.3 and 1.3.0 of Genesis Plus GX ULTIMATE for the Wii, and adds a fast-forward button. (#18, #19)
 
 ### New
-- Menu in HD. The pictures of the menu (buttons, banners, backgrounds, discs) are now drawn from art made at twice the size and smoothed when scaled to 720p, so they are no longer jagged. The layout is the same.
-- Live windows in Video Settings. As the Bilinear Filter and Scanlines windows, these options now open a window over the game picture, and the picture shows each value as it is changed:
-  - NTSC Filter (OFF, COMPOSITE, S-VIDEO, RGB, MANUAL), and the five adjustments of MANUAL (Sharpness, Resolution, Artifacts, Color Bleed, Color Fringing).
-  - Borders.
-  - Auto Crop. It only cuts the borders around the game, so it needs Borders on to show something.
-  Without a game loaded (and with a 32X game, for the NTSC Filter and Borders, which do not apply to it) the options change on each press, as before. While the NTSC Filter or Borders window is open, one frame of the game is run with the new value and the game goes back to where it was, so it does not advance.
+- Sega CD 32X games (Mega CD 32X): discs that need the Sega CD and the 32X together, as `.cue`/`.bin`, `.iso` or `.chd`, emulated by PicoDrive. They need the Sega CD BIOS of the region, set in the System ROM Paths as for the other Sega CD games.
+- 32X games over 4 MB.
+- The Sega CD disc is read ahead in the background (also `.chd`), so a read from the SD card or USB drive no longer stops the game for a moment.
+- Fast-forward: while playing, press the **right stick (R3)** on the GamePad or a Wii U Pro Controller, or **− and +** together on a Wii Remote or Classic Controller. Press it again to go back to normal speed. It works with VSYNC on or off. (The Wii version uses − + HOME, which on the Wii U opens the HOME Menu.)
 
 ### Fixes
-- Per-Game settings: the settings of a game with Per-Game ON no longer pass to the next game you open. The next game starts with the global settings, unless it has its own. If a game that never had Per-Game kept a `.cfg` made by this bug, delete it. (#15)
-- Recent games: the games of the USB drive are not in the list while ROM Load Device is SD only (they gave an error when started). They are back when USB, or SD + USB, is on.
+- Games in `.zip` files load again, and zipped 32X games go to PicoDrive.
 
 ### Install
 Copy `genplus_wiiu.wuhb` to `sd:/wiiu/apps/` (Aroma required).
