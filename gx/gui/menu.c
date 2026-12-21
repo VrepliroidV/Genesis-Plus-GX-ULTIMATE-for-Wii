@@ -5306,6 +5306,7 @@ static void mainmenu_wiiu_cb(void)
   {
     snprintf(key, sizeof(key), "Update %s", upd);
     menu_main.key_x = key;
+    menu_main.key_x_right = 1;   /* the logo is in the middle */
   }
   if (menu_main.buttons[6].state & BUTTON_VISIBLE)
     mainmenu_cb();
