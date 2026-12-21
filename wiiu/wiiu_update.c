@@ -342,7 +342,6 @@ static int bg_thread(void *ud)
   char tag[32], err[128];
   int r;
   (void)ud;
-  SDL_Delay(4000);              /* leave the start-up to the menu */
   r = wiiu_update_check(tag, sizeof(tag), err, sizeof(err));
   if (r == 1) snprintf(bgTag, sizeof(bgTag), "%s", tag);
   bgState = (r == 1) ? 2 : 3;

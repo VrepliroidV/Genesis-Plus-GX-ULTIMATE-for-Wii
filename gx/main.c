@@ -761,6 +761,14 @@ int main (int argc, char *argv[])
     SILENT = 0;
   }
 
+#ifdef HW_WUP
+  /* the leftovers of an update not installed, and a look for a newer
+     version on GitHub (wiiu/wiiu_update.c): it runs while the disclaimer
+     is read, the notice is in the main menu as soon as it shows */
+  wiiu_update_cleanup();
+  wiiu_update_check_background();
+#endif
+
   /* show disclaimer before entering menu */
   if (ConfigRequested)
   {
@@ -771,11 +779,6 @@ int main (int argc, char *argv[])
   reload = 0;
 
 #ifdef HW_WUP
-  /* the leftovers of an update not installed, and a look for a newer
-     version on GitHub (wiiu/wiiu_update.c) */
-  wiiu_update_cleanup();
-  wiiu_update_check_background();
-
   /* Wii U: no loader stub in memory (0x80001800 is not mapped there), the
      Exit option goes back to the Wii U Menu (wiiu/wiiu_ogc.c) */
   SYS_SetPowerCallback(PowerOff_cb);
