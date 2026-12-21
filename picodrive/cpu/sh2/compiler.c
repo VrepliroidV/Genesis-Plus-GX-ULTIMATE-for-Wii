@@ -5272,9 +5272,17 @@ end_op:
 static void REGPARM(2) *sh2_translate(SH2 *sh2, int tcache_id)
 {
   void *ret;
+#if defined(PPROF) && defined(GPGX_ULTIMATE)
+  // diagnostic build: the time translating goes to the profiler's point drc
+  pprof_start(drc);
+#endif
   DRC_WR_BEGIN();
   ret = sh2_translate_wr(sh2, tcache_id);
   DRC_WR_END();
+#if defined(PPROF) && defined(GPGX_ULTIMATE)
+  pprof_end(drc);
+  pprof_count(translate);
+#endif
   return ret;
 }
 
@@ -5690,6 +5698,7 @@ static void sh2_smc_rm_blocks(u32 a, int len, int tcache_id, int free)
           (start_lit < a+len && a < end_lit))
       {
         dbg(2, "smc remove @%08x", a);
+        pprof_count(smc);
         end_addr = (start_lit < a+len && block->size_lit ? a : 0);
         dr_rm_block_entry(block, tcache_id, end_addr, free);
         removed = 1;

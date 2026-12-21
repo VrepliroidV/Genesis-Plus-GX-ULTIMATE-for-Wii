@@ -127,6 +127,7 @@ static uint32_t core_buttons(uint32_t h)
 #define HOME_BITS (OGC_BUTTON_HOME | (WPAD_CLASSIC_BUTTON_HOME << 16) | (WPAD_PRO_BUTTON_HOME << 16))
 
 static int wpad_home;
+static int pro_r3[4]; /* the right stick of a Pro Controller is pressed */
 
 void wiiu_wpad_scan(void)
 {
@@ -149,6 +150,7 @@ void wiiu_wpad_scan(void)
     }
 
     w->connected = 1;
+    pro_r3[chan] = 0;
     w->lx = w->ly = w->rx = w->ry = 0;
     w->ir_valid = 0;
 
@@ -179,6 +181,7 @@ void wiiu_wpad_scan(void)
         /* the Wii U Pro Controller is a Classic Controller (type 2) for libogc */
         w->ext = WIIU_EXT_PRO;
         w->held = (s.pro.hold & 0xffff) << 16;
+        pro_r3[chan] = (s.pro.hold & WPAD_PRO_BUTTON_STICK_R) ? 1 : 0;
         w->lx = s.pro.leftStick.x;
         w->ly = s.pro.leftStick.y;
         w->rx = s.pro.rightStick.x;
@@ -205,6 +208,34 @@ void wiiu_wpad_scan(void)
       w->ir_y = (s.pos.y + 1.0f) * 0.5f;
     }
   }
+}
+
+int wiiu_fastforward_held(void)
+{
+  /* - and + of a Wii Remote (libogc bits) or of a Classic Controller (16 bits up) */
+  const uint32_t remote = OGC_BUTTON_MINUS | OGC_BUTTON_PLUS;
+  const uint32_t classic = (uint32_t)(WPAD_CLASSIC_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_PLUS) << 16;
+  int chan;
+
+  if (drc.connected && (drc.extra & 0x40)) /* WIIDRC_EXTRA_BUTTON_R3 */
+    return 1;
+  for (chan = 0; chan < 4; chan++)
+  {
+    const wiiu_wpad_state *w = &wpad[chan];
+    if (!w->connected)
+      continue;
+    if (w->ext == WIIU_EXT_PRO)
+    {
+      if (pro_r3[chan])
+        return 1;
+    }
+    else if (((w->held & remote) == remote) ||
+             ((w->ext == WIIU_EXT_CLASSIC) && ((w->held & classic) == classic)))
+    {
+      return 1;
+    }
+  }
+  return 0;
 }
 
 void wiiu_drc_scan(void)

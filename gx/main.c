@@ -157,6 +157,7 @@ extern void wiiu_emu_start(int (*frame)(void));
 extern int wiiu_emu_wait(void);
 extern void wiiu_video_capture(void);
 extern void wiiu_video_present(void);
+extern uint64_t wiiu_time_us(void);
 
 static int frame_gen(void) { system_frame_gen(0); return 1; }
 static int frame_scd(void) { system_frame_scd(0); return 1; }
@@ -166,6 +167,7 @@ static int frame_32x(void) { return pico32x_frame(); }
 static void run_frames(int (*frame)(void), int is_32x)
 {
   int drawn;
+  uint64_t shown = 0; /* when a picture was last shown */
 
   /* no game yet, or straight back to the menu (as the loops of the Wii) */
   if (ConfigRequested)
@@ -189,7 +191,17 @@ static void run_frames(int (*frame)(void), int is_32x)
     /* the next frame on the other core, this one shown meanwhile */
     wiiu_emu_start(frame);
     if (drawn)
-      wiiu_video_present();
+    {
+      /* fast-forward (audioSync off): the picture is shown about once a
+         TV frame, as showing it waits for the vertical blank (VSYNC) and
+         would keep the game at its normal speed. The time is taken after
+         showing it: that wait is not counted as time of the game. */
+      if ((audioSync & AUDIO_WAIT) || ((wiiu_time_us() - shown) >= 14000))
+      {
+        wiiu_video_present();
+        shown = wiiu_time_us();
+      }
+    }
     gx_audio_Update(AUDIO_WAIT);
     drawn = wiiu_emu_wait();
   }
@@ -247,6 +259,8 @@ static void run_emulation(void)
           }
         }
       }
+      /* diagnostic build: the profile of the frames to its file */
+      pico32x_prof_save();
     }
     else if (system_hw == SYSTEM_MCD)
     {

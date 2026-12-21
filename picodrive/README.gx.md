@@ -8,8 +8,44 @@ COPYING: non-commercial use, modified versions with their source code.
 
 Left out of this copy: the platform front ends other than `common`,
 `libretro` and `libpicofe`, the ARM CPU cores (`cpu/cyclone`, `cpu/DrZ80`),
-libchdr (CHD images, built with `use_libchdr=0`), and of `dr_libs` all but
-`dr_mp3.h`.
+`pico/cd/libchdr`, and of `dr_libs` all but `dr_mp3.h`. The CHD images (of the
+Mega CD 32X games) are read with the libchdr of Genesis Plus GX
+(`core/cd_hw/libchdr`), which `Makefile.gx` copies into `pico/cd/libchdr`
+(ignored by git) for the build, with `use_libchdr=1`.
+
+Changed (with `GPGX_ULTIMATE`): `find_bios()` in
+`platform/libretro/libretro.c` first tries the Mega CD BIOS files set in
+Genesis Plus GX ULTIMATE's System ROM Paths (`gx_cd_bios_path()`, in
+`gx/pico32x.c`), then PicoDrive's own names in the `bios` folder. The Mega CD
+32X games (a Mega CD disc that needs the 32X too) run on PicoDrive's Mega CD
+with its 32X; `gx/pico32x.c` sends them to PicoDrive.
+
+Changed (with `GPGX_ULTIMATE`): the Mega CD images (the files of a .cue, an
+.iso, a .chd) are read ahead by a thread of Genesis Plus GX ULTIMATE
+(`gx/pico32x_cd.c`), so a sector read does not stop the emulation while the SD
+card or USB device answers. `pico/cd/cd_image.c` asks for it with
+`pm_readahead()` after opening a track file. In `pico/cart.c`, `pm_read()`,
+`pm_seek()` and `pm_close()` of a file then go through `gx_cdra_read()`,
+`gx_cdra_seek()` and `gx_cdra_close()`; the CHD reader takes its hunks from
+`gx_cdra_hunk()` (read and decompressed ahead with the thread's own CHD
+handle) and its seeks tell `gx_cdra_seek_hunk()`. They are weak: without them
+the images are read as before.
+
+Added (with `GPGX_ULTIMATE` and `PPROF`, a diagnostic build, `make PROF=1` in
+Genesis Plus GX ULTIMATE): `pico/gx_pprof.h`
+gives PicoDrive's profiler points (`pprof_start`, `pprof_end`) a stack on the
+Wii's time base, read by `gx/pico32x.c`; `pico_int.h` includes it instead of
+`platform/linux/pprof.h`. New points: the 32X picture (`draw32x`), the SH-2
+sync (`sync32x`, was `m68k`), the SH-2 code translated (`drc`, in
+`cpu/sh2/compiler.c`) and the CD image reads (`cdread`, in `pico/cd/cdd.c` and
+`pico/sound/sound.c`); `pico/draw.c` and `pico/sound/sound.c` end their point
+before an early return.
+
+Changed (with `GPGX_ULTIMATE`): `PicoCartAlloc()` in `pico/cart.c` takes a ROM
+of more than 4 MB (the SSF2 bank mapper of the big 32X games) at its size
+rounded up to 512 KB, not to the next power of two, so a 20 MB game takes
+20 MB of the Wii's memory instead of 32 MB. The banks of the mapper are
+checked against `Pico.romsize`.
 
 Changed: `Byteswap()` in `pico/cart.c` copies the data on big endian CPUs
 when the destination is another buffer (it did nothing there, so the 32X BIOS

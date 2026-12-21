@@ -332,6 +332,20 @@ void pm_sectorsize(int length, pm_file *stream)
 #endif
 }
 
+#ifdef GPGX_ULTIMATE
+/* Genesis Plus GX ULTIMATE (gx/pico32x_cd.c): a thread reads the Mega CD
+   images ahead of the game, its handle in param of the file (pm_readahead):
+   blocks of a file (.bin, .iso, .wav), hunks of a CHD */
+extern void *gx_cdra_open(const char *path, long size,
+  long (*direct)(void *file, long pos, void *dst, long len), void *file) __attribute__((weak));
+extern size_t gx_cdra_read(void *h, void *dst, size_t len) __attribute__((weak));
+extern long gx_cdra_seek(void *h, long offset, int whence) __attribute__((weak));
+extern void gx_cdra_close(void *h) __attribute__((weak));
+extern void *gx_cdra_open_chd(const char *path, long hunks, long hunk_len) __attribute__((weak));
+extern int gx_cdra_hunk(void *h, long hunk, void *dst) __attribute__((weak));
+extern void gx_cdra_seek_hunk(void *h, long hunk) __attribute__((weak));
+#endif
+
 #if defined(USE_LIBCHDR)
 static size_t _pm_read_chd(void *ptr, size_t bytes, pm_file *stream, int is_audio)
 {
@@ -354,6 +368,9 @@ static size_t _pm_read_chd(void *ptr, size_t bytes, pm_file *stream, int is_audi
 
       // update hunk cache if needed
       if (hunknum != chd->hunknum) {
+#ifdef GPGX_ULTIMATE
+        if (!(stream->param && gx_cdra_hunk(stream->param, hunknum, chd->hunk)))
+#endif
         chd_read(chd->chd, hunknum, chd->hunk);
         chd->hunknum = hunknum;
       }
@@ -401,6 +418,38 @@ static size_t _pm_read_chd(void *ptr, size_t bytes, pm_file *stream, int is_audi
 }
 #endif
 
+#ifdef GPGX_ULTIMATE
+/* a read gx/pico32x_cd.c does not have yet: from the file (a libretro file
+   stream, fseek and fread are its functions here) */
+static long pm_readahead_direct(void *file, long pos, void *dst, long len)
+{
+  if (fseek(file, pos, SEEK_SET) < 0)
+    return 0;
+  return fread(dst, 1, len, file);
+}
+
+void pm_readahead(pm_file *stream, const char *path)
+{
+  if (!stream || stream->param || !gx_cdra_close)
+    return;
+  if (stream->type == PMT_UNCOMPRESSED && gx_cdra_open && gx_cdra_read && gx_cdra_seek)
+    stream->param = gx_cdra_open(path, stream->size, pm_readahead_direct, stream->file);
+#if defined(USE_LIBCHDR)
+  else if (stream->type == PMT_CHD && gx_cdra_open_chd && gx_cdra_hunk && gx_cdra_seek_hunk)
+  {
+    struct chd_struct *chd = stream->file;
+    const chd_header *head = chd_get_header(chd->chd);
+    if (head)
+      stream->param = gx_cdra_open_chd(path, head->totalhunks, head->hunkbytes);
+  }
+#endif
+}
+#else
+void pm_readahead(pm_file *stream, const char *path)
+{
+}
+#endif
+
 size_t pm_read(void *ptr, size_t bytes, pm_file *stream)
 {
   int ret;
@@ -409,6 +458,10 @@ size_t pm_read(void *ptr, size_t bytes, pm_file *stream)
     return -1;
   else if (stream->type == PMT_UNCOMPRESSED)
   {
+#ifdef GPGX_ULTIMATE
+    if (stream->param)
+      return gx_cdra_read(stream->param, ptr, bytes);
+#endif
     ret = fread(ptr, 1, bytes, stream->file);
   }
   else if (stream->type == PMT_ZIP)
@@ -551,6 +604,10 @@ int pm_seek(pm_file *stream, long offset, int whence)
     return -1;
   else if (stream->type == PMT_UNCOMPRESSED)
   {
+#ifdef GPGX_ULTIMATE
+    if (stream->param)
+      return gx_cdra_seek(stream->param, offset, whence);
+#endif
     fseek(stream->file, offset, whence);
     return ftell(stream->file);
   }
@@ -617,6 +674,11 @@ int pm_seek(pm_file *stream, long offset, int whence)
       case SEEK_SET: chd->fpos  = offset; break;
       case SEEK_END: chd->fpos  = stream->size - offset; break;
     }
+#ifdef GPGX_ULTIMATE
+    // the read-ahead starts at the hunk of a data sector there
+    if (stream->param && chd->sectorsize > 0 && chd->hunkunits > 0)
+      gx_cdra_seek_hunk(stream->param, (chd->fpos / chd->sectorsize) / chd->hunkunits);
+#endif
     return chd->fpos;
   }
 #endif
@@ -632,6 +694,10 @@ int pm_close(pm_file *fp)
 
   if (fp->type == PMT_UNCOMPRESSED)
   {
+#ifdef GPGX_ULTIMATE
+    if (fp->param)
+      gx_cdra_close(fp->param);
+#endif
     fclose(fp->file);
   }
   else if (fp->type == PMT_ZIP)
@@ -649,6 +715,10 @@ int pm_close(pm_file *fp)
   else if (fp->type == PMT_CHD)
   {
     struct chd_struct *chd = fp->file;
+#ifdef GPGX_ULTIMATE
+    if (fp->param)
+      gx_cdra_close(fp->param);
+#endif
     chd_close(chd->chd);
     if (chd->hunk)
       free(chd->hunk);
@@ -726,6 +796,13 @@ void *PicoCartAlloc(int filesize, int is_sms)
   if (filesize > (1 << s))
     s++;
   rom_alloc_size = 1 << s;
+#ifdef GPGX_ULTIMATE
+  // Genesis Plus GX ULTIMATE (Wii): above 4 MB (the SSF2 bank mapper of the big
+  // 32X games, 512 KB banks checked against Pico.romsize), the size rounded up
+  // to 512 KB only: a 20 MB game would take 32 MB of the Wii's memory
+  if (filesize > 0x400000)
+    rom_alloc_size = filesize;
+#endif
 
   if (is_sms) {
     // be sure we can cover all address space
