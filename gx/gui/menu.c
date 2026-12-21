@@ -5299,12 +5299,12 @@ static void mainmenu_cb(void)
 static void mainmenu_wiiu_cb(void)
 {
   /* a newer version found on GitHub (checked in the background when the
-     app started): X, in the middle of the bottom row, opens it */
+     app started): X, in the right corner of the bottom row, opens it */
   static char key[48];
   const char *upd = wiiu_update_available();
   if (upd && !menu_main.key_x)
   {
-    snprintf(key, sizeof(key), "Update %s", upd);
+    snprintf(key, sizeof(key), "Update Available!");
     menu_main.key_x = key;
     menu_main.key_x_right = 1;   /* the logo is in the middle */
   }
