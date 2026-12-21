@@ -42,6 +42,9 @@
  *
  ****************************************************************************************/
 
+#ifdef HW_WUP
+#include "wiiu_update.h"
+#endif
 #include "shared.h"
 #include "gamesettings.h"
 #include "font.h"
@@ -512,6 +515,11 @@ void shutdown(void)
  *  M A I N
  *
  ***************************************************************************/
+#ifdef HW_WUP
+/* the version the update compares with the releases (wiiu/wiiu_update.c) */
+const char *wiiu_app_version(void) { return WIIU_VERSION; }
+#endif
+
 int main (int argc, char *argv[])
 {
 #ifdef HW_RVL
@@ -763,6 +771,11 @@ int main (int argc, char *argv[])
   reload = 0;
 
 #ifdef HW_WUP
+  /* the leftovers of an update not installed, and a look for a newer
+     version on GitHub (wiiu/wiiu_update.c) */
+  wiiu_update_cleanup();
+  wiiu_update_check_background();
+
   /* Wii U: no loader stub in memory (0x80001800 is not mapped there), the
      Exit option goes back to the Wii U Menu (wiiu/wiiu_ogc.c) */
   SYS_SetPowerCallback(PowerOff_cb);

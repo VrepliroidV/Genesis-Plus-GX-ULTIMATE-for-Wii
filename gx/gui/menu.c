@@ -82,6 +82,7 @@
 #include <ogc/lwp_watchdog.h>
 #ifdef HW_WUP
 #include "wiiu_bridge.h"
+#include "wiiu_update.h"
 #include "browsedev.h"
 #endif
 
@@ -525,6 +526,7 @@ static gui_item items_prefs[] =
   {NULL,NULL,"Download Covers",         "Get the missing covers from web",                 56,132,276,48},
   {NULL,NULL,"Show All Files: OFF",     "OFF: only the game files of each system",         56,132,276,48},
   {NULL,NULL,"Device Per System: OFF",  "ON: each system keeps its own SD or USB",         56,132,276,48},
+  {NULL,NULL,"Check for Updates",       "Download the latest version from GitHub",         56,132,276,48},
 #endif
 };
 
@@ -865,7 +867,7 @@ static void next_menu_music(char (*names)[BEZEL_NAME_MAX], int count)
 /* rows of the GUI Settings menu from Screen Width on: the Wii U has no
    Screen Width (it sets the Wii video signal, the Wii U picture is fixed) */
 #ifdef HW_WUP
-enum { PREF_CD_LEDS = 9, PREF_FPS, PREF_ANALOG, PREF_TIMEOUT, PREF_CALIB, PREF_COVERS, PREF_ALLFILES, PREF_PERSYS };
+enum { PREF_CD_LEDS = 9, PREF_FPS, PREF_ANALOG, PREF_TIMEOUT, PREF_CALIB, PREF_COVERS, PREF_ALLFILES, PREF_PERSYS, PREF_UPDATE };
 
 /* The rows of the menu on the Wii U have their own order: Download Covers
    first, Device Per System under ROM Load Device (only with SD + USB). The
@@ -879,6 +881,7 @@ static void prefs_layout(gui_menu *m)
 {
   int n = 0, i;
   prefs_order[n++] = PREF_COVERS;
+  prefs_order[n++] = PREF_UPDATE;
   for (i = 0; i <= 3; i++)
     prefs_order[n++] = i;
   if (config.l_device == TYPE_MODE_ALL)
@@ -893,6 +896,180 @@ static void prefs_layout(gui_menu *m)
 }
 #else
 enum { PREF_SCREEN_W = 9, PREF_CD_LEDS, PREF_FPS, PREF_ANALOG, PREF_TIMEOUT, PREF_CALIB, PREF_COVERS, PREF_ALLFILES };
+#endif
+
+#ifdef HW_WUP
+/****************************************************************************
+ * Update from GitHub (wiiu/wiiu_update.c)
+ *
+ * Checks the latest release; when it is newer, offers it (with its notes),
+ * downloads it with its progress (B cancels) and restarts the app in the
+ * new version: the file is replaced as the app closes.
+ ****************************************************************************/
+
+/* the release notes, wrapped in lines of the text window */
+static void update_notes(gui_menu *parent, const char *tag)
+{
+  static char lines[24][64];
+  char title[64];
+  const char *p = wiiu_update_notes();
+  int n = 0;
+
+  while (*p && (n < 24))
+  {
+    const char *e = strchr(p, '\n');
+    int len = e ? (int)(e - p) : (int)strlen(p);
+    /* markdown marks are not shown */
+    while ((len > 0) && ((*p == '#') || (*p == '*') || (*p == ' ')))
+    {
+      p++;
+      len--;
+    }
+    if (len == 0)
+    {
+      if (n && lines[n - 1][0]) lines[n++][0] = 0;
+    }
+    while ((len > 0) && (n < 24))
+    {
+      int cut = len;
+      if (cut > 60)
+      {
+        cut = 60;
+        while ((cut > 20) && (p[cut] != ' ')) cut--;
+      }
+      memcpy(lines[n], p, cut);
+      lines[n][cut] = 0;
+      {
+        /* bold marks inside the line */
+        char *q;
+        while ((q = strstr(lines[n], "**")) != NULL) memmove(q, q + 2, strlen(q + 2) + 1);
+      }
+      n++;
+      p += cut;
+      len -= cut;
+      while ((len > 0) && (*p == ' ')) { p++; len--; }
+    }
+    p += len;
+    if (*p == '\n') p++;
+  }
+  if (!n)
+  {
+    snprintf(lines[0], 64, "No release notes.");
+    n = 1;
+  }
+  snprintf(title, sizeof(title), "What's new in %s", tag);
+  GUI_TextWindow(parent, title, lines, n, 15);
+}
+
+/* the download, its progress in the message box: 1 downloaded */
+static int update_download(const char *tag)
+{
+  char title[64], msg[96];
+  int st, last = -1;
+  float f;
+
+  snprintf(title, sizeof(title), "Update %s", tag);
+  GUI_MsgBoxOpen(title, "Connecting...", 1);
+  if (!wiiu_update_start())
+  {
+    GUI_WaitPrompt(title, (char *)wiiu_update_error());
+    return 0;
+  }
+  GUI_MsgBoxHint("B: Cancel");
+  while ((st = wiiu_update_progress(&f)) == 1)
+  {
+    int pct = (int)(f * 100.0f);
+    if (pct != last)
+    {
+      last = pct;
+      snprintf(msg, sizeof(msg), "Downloading... %d%%", pct);
+      GUI_MsgBoxUpdate(title, msg);
+    }
+    if (m_input.keys & PAD_BUTTON_B)
+    {
+      GUI_MsgBoxUpdate(title, "Cancelling...");
+      wiiu_update_cancel();
+    }
+    usleep(50000);
+  }
+  GUI_MsgBoxHint(NULL);
+  if (st == 3)
+  {
+    GUI_WaitPrompt(title, "Download cancelled.");
+    return 0;
+  }
+  if (st != 2)
+  {
+    GUI_MsgBoxClose();
+    GUI_WaitPrompt("The download failed. Nothing was changed.", (char *)wiiu_update_error());
+    return 0;
+  }
+  GUI_MsgBoxClose();
+  return 1;
+}
+
+/* known: the check is already done (the notice of the main menu) */
+static void update_run(gui_menu *parent, int known)
+{
+  char tag[32], err[128], title[64], infos[96];
+  char *items[3] = {"Download and Install", "What's New", "Not Now"};
+  int r, quit = 0;
+
+  if (known)
+  {
+    snprintf(tag, sizeof(tag), "%s", wiiu_update_tag());
+    r = 1;
+  }
+  else
+  {
+    GUI_MsgBoxOpen("Check for Updates", "Checking GitHub...", 1);
+    r = wiiu_update_check(tag, sizeof(tag), err, sizeof(err));
+    GUI_MsgBoxClose();
+  }
+  if (r < 0)
+  {
+    GUI_WaitPrompt("Check for Updates", err);
+    return;
+  }
+  if (r == 0)
+  {
+    snprintf(infos, sizeof(infos), "Version %s is the latest.", WIIU_VERSION);
+    GUI_WaitPrompt("Up to date", infos);
+    return;
+  }
+
+  snprintf(title, sizeof(title), "Version %s is available", tag);
+  snprintf(infos, sizeof(infos), "You have %s", WIIU_VERSION);
+  while (!quit)
+  {
+    switch (GUI_OptionWindow(parent, title, infos, items, 3))
+    {
+      case 0:
+        if (update_download(tag))
+        {
+          snprintf(infos, sizeof(infos), "Restart with version %s now?", tag);
+          if (GUI_WaitConfirm("Update ready", infos))
+          {
+            /* the new file takes the app's place as it closes, and the
+               app starts again (wiiu_exit) */
+            wiiu_update_install_on_exit();
+            GUI_FadeOut();
+            shutdown();
+            SYS_ResetSystem(SYS_RETURNTOMENU, 0, 0);
+          }
+          /* not now: the download is kept until the next one */
+        }
+        quit = 1;
+        break;
+      case 1:
+        update_notes(parent, tag);
+        break;
+      default:
+        quit = 1;
+        break;
+    }
+  }
+}
 #endif
 
 static void prefmenu ()
@@ -1165,6 +1342,10 @@ static void prefmenu ()
 #ifdef HW_WUP
       case PREF_COVERS:   /*** Download Covers ***/
         coverdl_run(m);
+        break;
+
+      case PREF_UPDATE:   /*** Check for Updates ***/
+        update_run(m, 0);
         break;
 
       case PREF_ALLFILES:   /*** Show All Files: every file in the ROM browser, or the game files of the system ***/
@@ -5014,6 +5195,25 @@ static void mainmenu_cb(void)
   }
 }
 
+#ifdef HW_WUP
+/* the draw callback of the main menu on the Wii U: the notice of a newer
+   version, then the Action Replay switch as before */
+static void mainmenu_wiiu_cb(void)
+{
+  /* a newer version found on GitHub (checked in the background when the
+     app started): X, in the middle of the bottom row, opens it */
+  static char key[48];
+  const char *upd = wiiu_update_available();
+  if (upd && !menu_main.key_x)
+  {
+    snprintf(key, sizeof(key), "Update %s", upd);
+    menu_main.key_x = key;
+  }
+  if (menu_main.buttons[6].state & BUTTON_VISIBLE)
+    mainmenu_cb();
+}
+#endif
+
 void mainmenu(void)
 {
   char filename[MAXPATHLEN];
@@ -5105,6 +5305,8 @@ void mainmenu(void)
   {
     int sel;
 #ifdef HW_WUP
+    /* the notice of a newer version (and the Action Replay switch) */
+    m->cb = mainmenu_wiiu_cb;
     /* the HOME Menu of the Wii U opens from the main menu only */
     wiiu_home_menu(1);
     sel = GUI_RunMenu(m);
@@ -5114,6 +5316,12 @@ void mainmenu(void)
 #endif
     switch (sel)
     {
+#ifdef HW_WUP
+      case GUI_KEY_X: /*** a newer version (wiiu/wiiu_update.c) ***/
+        update_run(m, 1);
+        break;
+#endif
+
       /*** Load Game Menu ***/
       case 0:
       {
