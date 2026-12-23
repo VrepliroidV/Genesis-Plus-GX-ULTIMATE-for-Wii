@@ -272,11 +272,12 @@ pre.desctext {
       </section>
 
       <section class="step locked" id="s4">
-        <h2><span class="n">4</span><span data-t="s4Title">Copiar o resultado</span></h2>
-        <p data-th="s4Text">Copie o texto abaixo e mande para quem pediu o teste. Para o segundo controle, toque em <strong>Mapear outro controle</strong>; os dois ficam no mesmo texto.</p>
+        <h2><span class="n">4</span><span data-t="s4Title">Salvar o resultado</span></h2>
+        <p data-th="s4Text">Salve o resultado em um arquivo .TXT e mande o arquivo para quem pediu o teste (ou copie o texto e cole numa mensagem). Para o segundo controle, toque em <strong>Mapear outro controle</strong>; os dois ficam no mesmo arquivo.</p>
         <textarea id="out" readonly spellcheck="false" data-ta="aria-label:result,placeholder:resultEmpty" aria-label="Resultado" placeholder="O resultado aparece aqui quando você terminar os botões."></textarea>
         <div class="row">
-          <button id="btnCopy" class="primary" type="button" disabled data-t="btnCopy">Copiar resultado</button>
+          <button id="btnSave" class="primary" type="button" disabled data-t="btnSave">Salvar em .TXT</button>
+          <button id="btnCopy" type="button" disabled data-t="btnCopy">Copiar resultado</button>
           <button id="btnNext" type="button" disabled data-t="btnNext">Mapear outro controle</button>
           <button id="btnClear" class="small" type="button" disabled data-t="btnClear">Apagar resultados</button>
         </div>
@@ -348,10 +349,11 @@ pre.desctext {
       btnSkip: 'Pular este botão',
       btnBack: 'Voltar um',
       btnRestart: 'Recomeçar botões',
-      s4Title: 'Copiar o resultado',
-      s4Text: 'Copie o texto abaixo e mande para quem pediu o teste. Para o segundo controle, toque em <strong>Mapear outro controle</strong>; os dois ficam no mesmo texto.',
+      s4Title: 'Salvar o resultado',
+      s4Text: 'Salve o resultado em um arquivo .TXT e mande o arquivo para quem pediu o teste (ou copie o texto e cole numa mensagem). Para o segundo controle, toque em <strong>Mapear outro controle</strong>; os dois ficam no mesmo arquivo.',
       result: 'Resultado',
       resultEmpty: 'O resultado aparece aqui quando você terminar os botões.',
+      btnSave: 'Salvar em .TXT',
       btnCopy: 'Copiar resultado',
       btnNext: 'Mapear outro controle',
       btnClear: 'Apagar resultados',
@@ -386,6 +388,9 @@ pre.desctext {
       restNoisyN: ', {0} bytes oscilam sozinhos e serão ignorados.',
       restQuiet: ', nenhum byte oscilando.',
       copied: 'Copiado. Agora é só colar na mensagem para quem pediu o teste.',
+      saved: 'Arquivo {0} salvo (normalmente na pasta Downloads). Mande esse arquivo para quem pediu o teste.',
+      saveFail: 'Não consegui salvar o arquivo neste navegador. Use Copiar resultado e cole o texto numa mensagem.',
+      fileHead: 'Leitor de Controles USB (Genesis Plus GX ULTIMATE / Snes9x GX ULTIMATE), {0}',
       selected: 'Selecionei o texto. Use Ctrl+C para copiar.',
       nextPlug: 'Plugue o próximo receptor e toque em Escolher receptor.',
       cleared: 'Resultados apagados.',
@@ -435,10 +440,11 @@ pre.desctext {
       btnSkip: 'Skip this button',
       btnBack: 'Back one',
       btnRestart: 'Restart buttons',
-      s4Title: 'Copy the result',
-      s4Text: 'Copy the text below and send it to whoever asked for the test. For a second controller, tap <strong>Map another controller</strong>; both go in the same text.',
+      s4Title: 'Save the result',
+      s4Text: 'Save the result in a .TXT file and send the file to whoever asked for the test (or copy the text and paste it in a message). For a second controller, tap <strong>Map another controller</strong>; both go in the same file.',
       result: 'Result',
       resultEmpty: 'The result shows up here when you finish the buttons.',
+      btnSave: 'Save as .TXT',
       btnCopy: 'Copy result',
       btnNext: 'Map another controller',
       btnClear: 'Clear results',
@@ -470,6 +476,9 @@ pre.desctext {
       restNoisyN: ', {0} bytes change by themselves and will be ignored.',
       restQuiet: ', no byte changing by itself.',
       copied: 'Copied. Now just paste it in a message to whoever asked for the test.',
+      saved: 'File {0} saved (usually in the Downloads folder). Send this file to whoever asked for the test.',
+      saveFail: 'Could not save the file in this browser. Use Copy result and paste the text in a message.',
+      fileHead: 'USB Controller Reader (Genesis Plus GX ULTIMATE / Snes9x GX ULTIMATE), {0}',
       selected: 'Text selected. Press Ctrl+C to copy.',
       nextPlug: 'Plug in the next receiver and tap Choose receiver.',
       cleared: 'Results cleared.',
@@ -819,8 +828,13 @@ pre.desctext {
 
   function advance() {
     st.cur++;
-    if (st.cur >= buttons().length) finish();
+    const finished = st.cur >= buttons().length;
+    if (finished) finish();
     renderAll();
+    if (finished) {
+      const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      $('#s4').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest' });
+    }
   }
 
   function finish() {
@@ -948,6 +962,32 @@ pre.desctext {
     } catch (e) {
       ta.focus(); ta.select();
       setStatus('#copyStatus', 'selected');
+    }
+  }
+
+  // o resultado num arquivo .txt: controle-0079-0006.txt (um controle) ou controles-...txt (vários)
+  function fileName(text) {
+    const ids = [...text.matchAll(/^vid:pid\s+0x([0-9a-f]{4}):0x([0-9a-f]{4})/gm)].map((m) => m[1] + '-' + m[2]);
+    if (!ids.length) return 'controle-usb.txt';
+    return (ids.length > 1 ? 'controles-' : 'controle-') + ids.slice(0, 4).join('_') + '.txt';
+  }
+  function saveTxt() {
+    const text = outputText();
+    if (!text) return;
+    const d = new Date();
+    const when = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') +
+      ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const body = (t('fileHead', when) + '\n\n' + text + '\n').replace(/\n/g, '\r\n');
+    const name = fileName(text);
+    try {
+      const url = URL.createObjectURL(new Blob(['\ufeff' + body], { type: 'text/plain;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setStatus('#copyStatus', { parts: [{ key: 'saved', args: [name] }] }, 'good');
+    } catch (e) {
+      setStatus('#copyStatus', 'saveFail', 'bad');
     }
   }
 
@@ -1080,6 +1120,7 @@ pre.desctext {
     const text = outputText();
     stepClass('#s4', ph === 'done' ? 'active' : (text ? 'done' : 'locked'));
     $('#out').value = text;
+    $('#btnSave').disabled = !text;
     $('#btnCopy').disabled = !text;
     $('#btnNext').disabled = ph !== 'done';
     $('#btnClear').disabled = !text;
@@ -1101,6 +1142,7 @@ pre.desctext {
   $('#btnSkip').addEventListener('click', skip);
   $('#btnBack').addEventListener('click', back);
   $('#btnRestart').addEventListener('click', restart);
+  $('#btnSave').addEventListener('click', saveTxt);
   $('#btnCopy').addEventListener('click', copyOut);
   $('#btnNext').addEventListener('click', nextController);
   $('#btnClear').addEventListener('click', clearAll);
