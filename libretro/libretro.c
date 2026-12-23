@@ -250,7 +250,7 @@ static void auto_crop_borders(int border[AUTOCROP_SIDES])
       return;
    left_border_offsets(&bmdoffset, &vwoffset);
 
-   if (bitmap.viewport.x > 0)
+   if ((bitmap.viewport.x > 0) && !vdp_wide) /* widescreen: the picture is in them */
       x = bitmap.viewport.x;
    if (bitmap.viewport.y > 0)
       y = bitmap.viewport.y;
@@ -269,7 +269,7 @@ static void auto_crop_borders(int border[AUTOCROP_SIDES])
       }
       auto_crop_left_blank = 0;
    }
-   else if ((reg[0] & 0x20) && (system_hw >= SYSTEM_MARKIII) && !vwoffset)
+   else if ((reg[0] & 0x20) && (system_hw >= SYSTEM_MARKIII) && !vwoffset && !vdp_wide)
    {
       /* leftmost 8 pixels in the backdrop colour, once it stays */
       if (auto_crop_left_blank < AUTO_CROP_LEFT_BLANK_FRAMES)
@@ -1246,6 +1246,7 @@ static void config_default(void)
    config.no_sprite_limit = 0;
    config.enhanced_vscroll = 0;
    config.enhanced_vscroll_limit = 8;
+   config.widescreen = 0;
 
    /* video options */
    config.overscan = 0;
@@ -2314,6 +2315,24 @@ static void check_variables(bool first_run)
     }
   }
 
+  var.key = "genesis_plus_gx_widescreen";
+  var.value = NULL;
+  {
+    /* picture width to 16 pixels columns on each side */
+    int columns = 0;
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+      columns = (atoi(var.value) - 320) / 32;
+    if (columns < 0)
+      columns = 0;
+    if (columns > VDP_WIDE_MAX)
+      columns = VDP_WIDE_MAX;
+    if (columns != config.widescreen)
+    {
+      config.widescreen = columns;
+      update_viewports = true;
+    }
+  }
+
   var.key = "genesis_plus_gx_no_sprite_limit";
   environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var);
   {
@@ -2441,6 +2460,7 @@ static void check_variables(bool first_run)
       bitmap.viewport.x = (config.overscan & 2) ? 14 : -48;
     else
       bitmap.viewport.x = (config.overscan & 2) * 7;
+    vdp_wide_update(1);
   }
 
   /* Reinitialise frameskipping, if required */
@@ -3291,6 +3311,8 @@ void retro_get_system_av_info(struct retro_system_av_info *info)
          info->geometry.max_width = MD_NTSC_OUT_WIDTH(320 + (bitmap.viewport.x * 2));
       } else {
          info->geometry.max_width = 320 + (bitmap.viewport.x * 2);
+         if (config.widescreen && (info->geometry.max_width < 320 + config.widescreen * 32))
+            info->geometry.max_width = 320 + config.widescreen * 32;
       }
       if (config.render) {
          info->geometry.max_height = 480 + (vdp_pal * 96 * (config.overscan & 1));

@@ -266,6 +266,23 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "disabled"
    },
    {
+      "genesis_plus_gx_widescreen",
+      "Widescreen (Mega Drive)",
+      NULL,
+      "Show more of the game on both sides of its 320 pixels screen, without stretching it. Mega Drive and Mega CD games only, in their 320 pixels mode, and not with the NTSC filter. The games were not made for it: scenery not loaded yet, leftovers and objects that pop up can show on the sides, unless the ROM has a widescreen patch. Set RetroArch's aspect ratio to 'Core provided'.",
+      NULL,
+      "video",
+      {
+         { "disabled", NULL },
+         { "352",      "352 pixels" },
+         { "384",      "384 pixels" },
+         { "416",      "416 pixels" },
+         { "448",      "448 pixels (16:9)" },
+         { NULL, NULL },
+      },
+      "disabled"
+   },
+   {
       "genesis_plus_gx_left_border",
       "Hide Master System Side Borders",
       NULL,

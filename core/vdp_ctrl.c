@@ -354,6 +354,9 @@ void vdp_reset(void)
     bitmap.viewport.y = (config.overscan & 1) * 24 * (vdp_pal + 1);
   }
 
+  /* default display is not a widescreen one (H32) */
+  vdp_wide_update(1);
+
   /* default rendering mode */
   update_bg_pattern_cache = update_bg_pattern_cache_m4;
   if (system_hw < SYSTEM_MD)
@@ -1727,11 +1730,11 @@ static void vdp_reg_w(unsigned int r, unsigned int d, unsigned int cycles)
             if (d & 0x40)
             {
               render_line(v_counter);
-              blank_line(v_counter, 0, offset);
+              blank_line(v_counter, -vdp_wide, offset + vdp_wide);
             }
             else
             {
-              blank_line(v_counter, offset, bitmap.viewport.w - offset);
+              blank_line(v_counter, offset, bitmap.viewport.w + vdp_wide - offset);
             }
           }
         }
@@ -2145,6 +2148,7 @@ static void vdp_reg_w(unsigned int r, unsigned int d, unsigned int cycles)
         if (v_counter >= bitmap.viewport.h)
         {
           bitmap.viewport.w = max_sprite_pixels;
+          vdp_wide_update(0);
         }
 
         /* Allow active screen width to be modified during first 3 lines (Bugs Bunny in Double Trouble) */
@@ -2152,6 +2156,7 @@ static void vdp_reg_w(unsigned int r, unsigned int d, unsigned int cycles)
         {
           int i;
           bitmap.viewport.w = max_sprite_pixels;
+          vdp_wide_update(0);
 
           /* Redraw lines */
           for (i=0; i<=v_counter; i++)

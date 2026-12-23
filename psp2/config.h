@@ -53,6 +53,7 @@ typedef struct
   uint8 render;
   uint8 enhanced_vscroll;
   uint8 enhanced_vscroll_limit;
+  uint8 widescreen; /* 16 pixels columns shown on each side in H40, 0 off (core/vdp_render.c) */
   t_input_config input[MAX_INPUTS];
 } t_config;
 

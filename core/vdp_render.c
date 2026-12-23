@@ -10,6 +10,9 @@
  *
  *  Modified 2026 by VrepliroidV: framebuffer lines drawn with the display off,
  *  or as border, are marked in line_blank_rows (used by the Wii auto crop).
+ *  Widescreen (config.widescreen, vdp_wide): the H40 picture goes on in the
+ *  side borders, from the parts of the planes and the sprites a 320 pixels
+ *  screen hides. The idea is the one of Genesis Plus GX Wide, by heyjoeway.
  *
  *  Redistribution and use of this code or any derivative works are permitted
  *  provided that the following conditions are met:
@@ -48,11 +51,12 @@
 #include "sms_ntsc.h"
 
 #ifndef HAVE_NO_SPRITE_LIMIT
-#define MAX_SPRITES_PER_LINE 20
+#define MAX_SPRITES_PER_LINE (20 + 2*VDP_WIDE_MAX)
 #define TMS_MAX_SPRITES_PER_LINE 4
 #define MODE4_MAX_SPRITES_PER_LINE 8
-#define MODE5_MAX_SPRITES_PER_LINE (bitmap.viewport.w >> 4)
-#define MODE5_MAX_SPRITE_PIXELS max_sprite_pixels
+/* (more of both in proportion to the picture in widescreen) */
+#define MODE5_MAX_SPRITES_PER_LINE ((bitmap.viewport.w + 2*vdp_wide) >> 4)
+#define MODE5_MAX_SPRITE_PIXELS (max_sprite_pixels + 2*vdp_wide)
 #endif
 
 /*** NTSC Filters ***/
@@ -582,7 +586,50 @@ static PIXEL_OUT_T pixel_lut[3][0x200];
 static PIXEL_OUT_T pixel_lut_m4[0x40];
 
 /* Background & Sprite line buffers */
-static uint8 linebuf[2][0x200];
+static uint8 linebuf[2][0x280];
+
+/* Offset of the active display in the line buffers: room for the widescreen
+   columns, a partial column and the borders on its left */
+#define LB_X 0x60
+
+/* Widescreen: pixels shown on each side of the 320 ones of the active display
+   (0 when off), a whole number of 16 pixels columns. bitmap.viewport.w stays
+   320 and bitmap.viewport.x is the same number: for the rest of the emulator
+   they are side borders, which have the picture of the game in them. */
+int vdp_wide = 0;
+
+/* Offset of the first column drawn by the Mode 5 backgrounds */
+#define LB_BG (LB_X - vdp_wide)
+
+/* Horizontal scroll of both planes, from the first column drawn */
+#define HSCROLL_M5(LINE) \
+  ((*(uint32 *)&vram[hscb + (((LINE) & hscroll_mask) << 2)] & 0x03FF03FF) + ((vdp_wide << 16) | vdp_wide))
+
+/* Vertical scroll entry of a column drawn: the ones on the sides scroll as
+   the first and the last one of the active display */
+static uint8 vs_col[20 + 2*VDP_WIDE_MAX + 2];
+
+/* Vertical scroll of the planes in a VSRAM entry */
+#ifdef LSB_FIRST
+#define VSCROLL_A(V) (V)
+#define VSCROLL_B(V) ((V) >> 16)
+#else
+#define VSCROLL_A(V) ((V) >> 16)
+#define VSCROLL_B(V) (V)
+#endif
+
+/* Window: nothing outside of the active display, where its name table has
+   nothing meant to be seen (plane B and the sprites show there) */
+#define DRAW_WINDOW(DRAW) \
+      atbuf = column - (vdp_wide >> 4); \
+      if (atbuf >= (uint32)(bitmap.viewport.w >> 4)) \
+      { \
+        dst[0] = dst[1] = dst[2] = dst[3] = 0; \
+        dst += 4; \
+        continue; \
+      } \
+      atbuf = nt[atbuf]; \
+      DRAW(atbuf, v_line)
 
 /* Sprite limit flag */
 static uint8 spr_ovr;
@@ -1161,7 +1208,7 @@ void render_bg_m0(int line)
 {
   uint8 color, name, pattern;
 
-  uint8 *lb = &linebuf[0][0x20];
+  uint8 *lb = &linebuf[0][LB_X];
   uint8 *nt = &vram[((reg[2] << 10) & 0x3C00) + ((line & 0xF8) << 2)];
   uint8 *ct = &vram[((reg[3] <<  6) & 0x3FC0)];
   uint8 *pg = &vram[((reg[4] << 11) & 0x3800) + (line & 7)];
@@ -1193,7 +1240,7 @@ void render_bg_m1(int line)
   uint8 pattern;
   uint8 color = reg[7];
 
-  uint8 *lb = &linebuf[0][0x20];
+  uint8 *lb = &linebuf[0][LB_X];
   uint8 *nt = &vram[((reg[2] << 10) & 0x3C00) + ((line >> 3) * 40)];
   uint8 *pg = &vram[((reg[4] << 11) & 0x3800) + (line & 7)];
 
@@ -1229,7 +1276,7 @@ void render_bg_m1x(int line)
 
   uint8 color = reg[7];
 
-  uint8 *lb = &linebuf[0][0x20];
+  uint8 *lb = &linebuf[0][LB_X];
   uint8 *nt = &vram[((reg[2] << 10) & 0x3C00) + ((line >> 3) * 40)];
 
   uint16 pg_mask = ~0x3800 ^ (reg[4] << 11);
@@ -1273,7 +1320,7 @@ void render_bg_m2(int line)
   uint16 name;
   uint8 *ct, *pg;
 
-  uint8 *lb = &linebuf[0][0x20];
+  uint8 *lb = &linebuf[0][LB_X];
   uint8 *nt = &vram[((reg[2] << 10) & 0x3C00) + ((line & 0xF8) << 2)];
 
   uint16 ct_mask = ~0x3FC0 ^ (reg[3] << 6);
@@ -1314,7 +1361,7 @@ void render_bg_m2(int line)
 void render_bg_m3(int line)
 {
   uint8 color;
-  uint8 *lb = &linebuf[0][0x20];
+  uint8 *lb = &linebuf[0][LB_X];
   uint8 *nt = &vram[((reg[2] << 10) & 0x3C00) + ((line & 0xF8) << 2)];
   uint8 *pg = &vram[((reg[4] << 11) & 0x3800) + ((line >> 2) & 7)];
 
@@ -1343,7 +1390,7 @@ void render_bg_m3x(int line)
   uint8 color;
   uint8 *pg;
 
-  uint8 *lb = &linebuf[0][0x20];
+  uint8 *lb = &linebuf[0][LB_X];
   uint8 *nt = &vram[((reg[2] << 10) & 0x3C00) + ((line & 0xF8) << 2)];
 
   uint16 pg_mask = ~0x3800 ^ (reg[4] << 11);
@@ -1380,7 +1427,7 @@ void render_bg_inv(int line)
 {
   uint8 color = reg[7];
 
-  uint8 *lb = &linebuf[0][0x20];
+  uint8 *lb = &linebuf[0][LB_X];
 
   /* 40 x 6 pixels */
   int width = 40;
@@ -1416,7 +1463,7 @@ void render_bg_m4(int line)
   int shift = index & 7;
 
   /* Background line buffer */
-  uint32 *dst = (uint32 *)&linebuf[0][0x20 + shift];
+  uint32 *dst = (uint32 *)&linebuf[0][LB_X + shift];
 
   /* Vertical scrolling */
   int v_line = line + vscroll;
@@ -1457,7 +1504,7 @@ void render_bg_m4(int line)
   /* Clip left-most column if required */
   if (shift)
   {
-    memset(&linebuf[0][0x20], 0, shift);
+    memset(&linebuf[0][LB_X], 0, shift);
     index++;
   }
 
@@ -1537,7 +1584,7 @@ void render_bg_m5(int line)
   uint32 atex, atbuf, *src, *dst;
 
   /* Common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = *(uint32 *)&vsram[0];
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = playfield_row_mask;
@@ -1549,7 +1596,7 @@ void render_bg_m5(int line)
 
   /* Plane B width */
   int start = 0;
-  int end = bitmap.viewport.w >> 4;
+  int end = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Plane B scroll */
 #ifdef LSB_FIRST
@@ -1571,7 +1618,7 @@ void render_bg_m5(int line)
   if(shift)
   {
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x10 + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG - 0x10 + shift];
 
     atbuf = nt[(index - 1) & pf_col_mask];
     DRAW_COLUMN(atbuf, v_line)
@@ -1579,7 +1626,7 @@ void render_bg_m5(int line)
   else
   {
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x20];
+    dst = (uint32 *)&linebuf[0][LB_BG];
   }
 
   for(column = 0; column < end; column++, index++)
@@ -1628,7 +1675,7 @@ void render_bg_m5(int line)
     if(shift)
     {
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x10 + shift + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG - 0x10 + shift + (start << 4)];
 
       /* Window bug */
       if (start)
@@ -1645,7 +1692,7 @@ void render_bg_m5(int line)
     else
     {
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
     }
 
     for(column = start; column < end; column++, index++)
@@ -1669,17 +1716,16 @@ void render_bg_m5(int line)
     v_line = (line & 7) << 3;
 
     /* Plane A line buffer */
-    dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN)
     }
   }
 
   /* Merge background layers */
-  merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w);
+  merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w + 2*vdp_wide);
 }
 
 void render_bg_m5_vs(int line)
@@ -1689,7 +1735,7 @@ void render_bg_m5_vs(int line)
   uint32 v_line, *nt;
 
   /* Common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = 0;
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = playfield_row_mask;
@@ -1702,7 +1748,7 @@ void render_bg_m5_vs(int line)
 
   /* Plane B width */
   int start = 0;
-  int end = bitmap.viewport.w >> 4;
+  int end = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Plane B horizontal scroll */
 #ifdef LSB_FIRST
@@ -1725,7 +1771,7 @@ void render_bg_m5_vs(int line)
   if(shift)
   {
     /* Plane B vertical scroll */
-    v_line = (line + yscroll) & pf_row_mask;
+    v_line = (line + (vdp_wide ? VSCROLL_B(vs[0]) : yscroll)) & pf_row_mask;
 
     /* Plane B name table */
     nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -1734,7 +1780,7 @@ void render_bg_m5_vs(int line)
     v_line = (v_line & 7) << 3;
 
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x10 + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG - 0x10 + shift];
 
     atbuf = nt[(index - 1) & pf_col_mask];
     DRAW_COLUMN(atbuf, v_line)
@@ -1742,16 +1788,16 @@ void render_bg_m5_vs(int line)
   else
   {
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x20];
+    dst = (uint32 *)&linebuf[0][LB_BG];
   }
 
   for(column = 0; column < end; column++, index++)
   {
     /* Plane B vertical scroll */
 #ifdef LSB_FIRST
-    v_line = (line + (vs[column] >> 16)) & pf_row_mask;
+    v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #else
-    v_line = (line + vs[column]) & pf_row_mask;
+    v_line = (line + vs[vs_col[column]]) & pf_row_mask;
 #endif
 
     /* Plane B name table */
@@ -1796,7 +1842,7 @@ void render_bg_m5_vs(int line)
     if(shift)
     {
       /* Plane A vertical scroll */
-      v_line = (line + yscroll) & pf_row_mask;
+      v_line = (line + ((vdp_wide && !start) ? VSCROLL_A(vs[0]) : yscroll)) & pf_row_mask;
 
       /* Plane A name table */
       nt = (uint32 *)&vram[ntab + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -1805,7 +1851,7 @@ void render_bg_m5_vs(int line)
       v_line = (v_line & 7) << 3;
 
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x10 + shift + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG - 0x10 + shift + (start << 4)];
 
       /* Window bug */
       if (start)
@@ -1822,16 +1868,16 @@ void render_bg_m5_vs(int line)
     else
     {
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
     }
 
     for(column = start; column < end; column++, index++)
     {
       /* Plane A vertical scroll */
 #ifdef LSB_FIRST
-      v_line = (line + vs[column]) & pf_row_mask;
+      v_line = (line + vs[vs_col[column]]) & pf_row_mask;
 #else
-      v_line = (line + (vs[column] >> 16)) & pf_row_mask;
+      v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #endif
 
       /* Plane A name table */
@@ -1859,17 +1905,16 @@ void render_bg_m5_vs(int line)
     v_line = (line & 7) << 3;
 
     /* Plane A line buffer */
-    dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN)
     }
   }
 
   /* Merge background layers */
-  merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w);
+  merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w + 2*vdp_wide);
 }
 
 /* Enhanced function that allows each cell to be vscrolled individually, instead of being limited to 2-cell */
@@ -1883,7 +1928,7 @@ void render_bg_m5_vs_enhanced(int line)
   int v_offset = 0;
 
   /* Common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = 0;
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = playfield_row_mask;
@@ -1896,7 +1941,7 @@ void render_bg_m5_vs_enhanced(int line)
 
   /* Plane B width */
   int start = 0;
-  int end = bitmap.viewport.w >> 4;
+  int end = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Plane B horizontal scroll */
 #ifdef LSB_FIRST
@@ -1919,7 +1964,7 @@ void render_bg_m5_vs_enhanced(int line)
   if(shift)
   {
     /* Plane B vertical scroll */
-    v_line = (line + yscroll) & pf_row_mask;
+    v_line = (line + (vdp_wide ? VSCROLL_B(vs[0]) : yscroll)) & pf_row_mask;
 
     /* Plane B name table */
     nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -1928,7 +1973,7 @@ void render_bg_m5_vs_enhanced(int line)
     v_line = (v_line & 7) << 3;
 
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x10 + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG - 0x10 + shift];
 
     atbuf = nt[(index - 1) & pf_col_mask];
     DRAW_COLUMN(atbuf, v_line)
@@ -1936,18 +1981,18 @@ void render_bg_m5_vs_enhanced(int line)
   else
   {
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x20];
+    dst = (uint32 *)&linebuf[0][LB_BG];
   }
 
   for(column = 0; column < end; column++, index++)
   {
     /* Plane B vertical scroll */
 #ifdef LSB_FIRST
-    v_line = (line + (vs[column] >> 16)) & pf_row_mask;
-    next_v_line = (line + (vs[column + 1] >> 16)) & pf_row_mask;
+    v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
+    next_v_line = (line + (vs[vs_col[column + 1]] >> 16)) & pf_row_mask;
 #else
-    v_line = (line + vs[column]) & pf_row_mask;
-    next_v_line = (line + vs[column + 1]) & pf_row_mask;
+    v_line = (line + vs[vs_col[column]]) & pf_row_mask;
+    next_v_line = (line + vs[vs_col[column + 1]]) & pf_row_mask;
 #endif
 
     if (column != end - 1)
@@ -1982,9 +2027,9 @@ void render_bg_m5_vs_enhanced(int line)
 #endif
 
 #ifdef LSB_FIRST
-    v_line = (line + v_offset + (vs[column] >> 16)) & pf_row_mask;
+    v_line = (line + v_offset + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #else
-    v_line = (line + v_offset + vs[column]) & pf_row_mask;
+    v_line = (line + v_offset + vs[vs_col[column]]) & pf_row_mask;
 #endif
 
     nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -2039,7 +2084,7 @@ void render_bg_m5_vs_enhanced(int line)
     if(shift)
     {
       /* Plane A vertical scroll */
-      v_line = (line + yscroll) & pf_row_mask;
+      v_line = (line + ((vdp_wide && !start) ? VSCROLL_A(vs[0]) : yscroll)) & pf_row_mask;
 
       /* Plane A name table */
       nt = (uint32 *)&vram[ntab + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -2048,7 +2093,7 @@ void render_bg_m5_vs_enhanced(int line)
       v_line = (v_line & 7) << 3;
 
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x10 + shift + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG - 0x10 + shift + (start << 4)];
 
       /* Window bug */
       if (start)
@@ -2065,18 +2110,18 @@ void render_bg_m5_vs_enhanced(int line)
     else
     {
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
     }
 
     for(column = start; column < end; column++, index++)
     {
       /* Plane A vertical scroll */
 #ifdef LSB_FIRST
-      v_line = (line + vs[column]) & pf_row_mask;
-      next_v_line = (line + vs[column + 1]) & pf_row_mask;
+      v_line = (line + vs[vs_col[column]]) & pf_row_mask;
+      next_v_line = (line + vs[vs_col[column + 1]]) & pf_row_mask;
 #else
-      v_line = (line + (vs[column] >> 16)) & pf_row_mask;
-      next_v_line = (line + (vs[column + 1] >> 16)) & pf_row_mask;
+      v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
+      next_v_line = (line + (vs[vs_col[column + 1]] >> 16)) & pf_row_mask;
 #endif
 
       if (column != end - 1)
@@ -2108,9 +2153,9 @@ void render_bg_m5_vs_enhanced(int line)
 #endif
 
 #ifdef LSB_FIRST
-      v_line = (line + v_offset + vs[column]) & pf_row_mask;
+      v_line = (line + v_offset + vs[vs_col[column]]) & pf_row_mask;
 #else
-      v_line = (line + v_offset + (vs[column] >> 16)) & pf_row_mask;
+      v_line = (line + v_offset + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #endif
 
       nt = (uint32 *)&vram[ntab + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -2148,17 +2193,16 @@ void render_bg_m5_vs_enhanced(int line)
     v_line = (line & 7) << 3;
 
     /* Plane A line buffer */
-    dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN)
     }
   }
 
   /* Merge background layers */
-  merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w);
+  merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w + 2*vdp_wide);
 }
 
 void render_bg_m5_im2(int line)
@@ -2168,7 +2212,7 @@ void render_bg_m5_im2(int line)
   uint32 shift, index, v_line, *nt;
 
   /* Common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = *(uint32 *)&vsram[0];
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = (playfield_row_mask << 1) | 1;
@@ -2179,7 +2223,7 @@ void render_bg_m5_im2(int line)
 
   /* Plane B width */
   start = 0;
-  end = bitmap.viewport.w >> 4;
+  end = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Plane B scroll */
 #ifdef LSB_FIRST
@@ -2201,7 +2245,7 @@ void render_bg_m5_im2(int line)
   if(shift)
   {
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x10 + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG - 0x10 + shift];
 
     atbuf = nt[(index - 1) & pf_col_mask];
     DRAW_COLUMN_IM2(atbuf, v_line)
@@ -2209,7 +2253,7 @@ void render_bg_m5_im2(int line)
   else
   {
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x20];
+    dst = (uint32 *)&linebuf[0][LB_BG];
   }
 
   for(column = 0; column < end; column++, index++)
@@ -2262,7 +2306,7 @@ void render_bg_m5_im2(int line)
     if(shift)
     {
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x10 + shift + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG - 0x10 + shift + (start << 4)];
 
       /* Window bug */
       if (start)
@@ -2279,7 +2323,7 @@ void render_bg_m5_im2(int line)
     else
     {
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
     }
 
     for(column = start; column < end; column++, index++)
@@ -2303,17 +2347,16 @@ void render_bg_m5_im2(int line)
     v_line = (line & 15) << 3;
 
     /* Plane A line buffer */
-    dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN_IM2(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN_IM2)
     }
   }
 
   /* Merge background layers */
-  merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w);
+  merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w + 2*vdp_wide);
 }
 
 void render_bg_m5_im2_vs(int line)
@@ -2323,7 +2366,7 @@ void render_bg_m5_im2_vs(int line)
   uint32 shift, index, v_line, *nt;
 
   /* Common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = 0;
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = (playfield_row_mask << 1) | 1;
@@ -2335,7 +2378,7 @@ void render_bg_m5_im2_vs(int line)
 
   /* Plane B width */
   start = 0;
-  end = bitmap.viewport.w >> 4;
+  end = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Plane B horizontal scroll */
 #ifdef LSB_FIRST
@@ -2358,7 +2401,7 @@ void render_bg_m5_im2_vs(int line)
   if(shift)
   {
     /* Plane B vertical scroll */
-    v_line = (line + yscroll) & pf_row_mask;
+    v_line = (line + (vdp_wide ? VSCROLL_B(vs[0]) : yscroll)) & pf_row_mask;
 
     /* Plane B name table */
     nt = (uint32 *)&vram[ntbb + (((v_line >> 4) << pf_shift) & 0x1FC0)];
@@ -2367,7 +2410,7 @@ void render_bg_m5_im2_vs(int line)
     v_line = (v_line & 15) << 3;
 
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x10 + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG - 0x10 + shift];
 
     atbuf = nt[(index - 1) & pf_col_mask];
     DRAW_COLUMN_IM2(atbuf, v_line)
@@ -2375,16 +2418,16 @@ void render_bg_m5_im2_vs(int line)
   else
   {
     /* Plane B line buffer */
-    dst = (uint32 *)&linebuf[0][0x20];
+    dst = (uint32 *)&linebuf[0][LB_BG];
   }
 
   for(column = 0; column < end; column++, index++)
   {
     /* Plane B vertical scroll */
 #ifdef LSB_FIRST
-    v_line = (line + (vs[column] >> 16)) & pf_row_mask;
+    v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #else
-    v_line = (line + vs[column]) & pf_row_mask;
+    v_line = (line + vs[vs_col[column]]) & pf_row_mask;
 #endif
 
     /* Plane B name table */
@@ -2433,7 +2476,7 @@ void render_bg_m5_im2_vs(int line)
     if(shift)
     {
       /* Plane A vertical scroll */
-      v_line = (line + yscroll) & pf_row_mask;
+      v_line = (line + ((vdp_wide && !start) ? VSCROLL_A(vs[0]) : yscroll)) & pf_row_mask;
 
       /* Plane A name table */
       nt = (uint32 *)&vram[ntab + (((v_line >> 4) << pf_shift) & 0x1FC0)];
@@ -2442,7 +2485,7 @@ void render_bg_m5_im2_vs(int line)
       v_line = (v_line & 15) << 3;
 
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x10 + shift + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG - 0x10 + shift + (start << 4)];
 
       /* Window bug */
       if (start)
@@ -2459,16 +2502,16 @@ void render_bg_m5_im2_vs(int line)
     else
     {
       /* Plane A line buffer */
-      dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+      dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
     }
 
     for(column = start; column < end; column++, index++)
     {
       /* Plane A vertical scroll */
 #ifdef LSB_FIRST
-      v_line = (line + vs[column]) & pf_row_mask;
+      v_line = (line + vs[vs_col[column]]) & pf_row_mask;
 #else
-      v_line = (line + (vs[column] >> 16)) & pf_row_mask;
+      v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #endif
 
       /* Plane A name table */
@@ -2496,17 +2539,16 @@ void render_bg_m5_im2_vs(int line)
     v_line = (line & 15) << 3;
 
     /* Plane A line buffer */
-    dst = (uint32 *)&linebuf[1][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[1][LB_BG + (start << 4)];
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN_IM2(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN_IM2)
     }
   }
 
   /* Merge background layers */
-  merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w);
+  merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[(reg[12] & 0x08) >> 2], bitmap.viewport.w + 2*vdp_wide);
 }
 
 #else
@@ -2519,14 +2561,14 @@ void render_bg_m5(int line)
   uint8 *lb;
 
   /* Scroll Planes common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = *(uint32 *)&vsram[0];
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = playfield_row_mask;
   uint32 pf_shift     = playfield_shift;
 
   /* Number of columns to draw */
-  int width = bitmap.viewport.w >> 4;
+  int width = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Layer priority table */
   uint8 *table = lut[(reg[12] & 8) >> 2];
@@ -2570,7 +2612,7 @@ void render_bg_m5(int line)
 #endif
 
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4) + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4) + shift];
 
     /* Plane A name table */
     nt = (uint32 *)&vram[ntab + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -2617,7 +2659,7 @@ void render_bg_m5(int line)
   if (w)
   {
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4)];
 
     /* Window name table */
     nt = (uint32 *)&vram[ntwb | ((line >> 3) << (6 + (reg[12] & 1)))];
@@ -2627,8 +2669,7 @@ void render_bg_m5(int line)
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN)
     }
   }
 
@@ -2650,7 +2691,7 @@ void render_bg_m5(int line)
   v_line = (v_line & 7) << 3;
 
   /* Background line buffer */
-  lb = &linebuf[0][0x20];
+  lb = &linebuf[0][LB_BG];
 
   if(shift)
   {
@@ -2676,7 +2717,7 @@ void render_bg_m5_vs(int line)
   uint8 *lb;
 
   /* Scroll Planes common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = 0;
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = playfield_row_mask;
@@ -2684,7 +2725,7 @@ void render_bg_m5_vs(int line)
   uint32 *vs          = (uint32 *)&vsram[0];
 
   /* Number of columns to draw */
-  int width = bitmap.viewport.w >> 4;
+  int width = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Layer priority table */
   uint8 *table = lut[(reg[12] & 8) >> 2];
@@ -2735,7 +2776,7 @@ void render_bg_m5_vs(int line)
 #endif
 
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4) + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4) + shift];
 
     if(shift)
     {
@@ -2743,7 +2784,7 @@ void render_bg_m5_vs(int line)
       dst -= 4;
 
       /* Plane A vertical scroll */
-      v_line = (line + yscroll) & pf_row_mask;
+      v_line = (line + ((vdp_wide && !start) ? VSCROLL_A(vs[0]) : yscroll)) & pf_row_mask;
 
       /* Plane A name table */
       nt = (uint32 *)&vram[ntab + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -2768,9 +2809,9 @@ void render_bg_m5_vs(int line)
     {
       /* Plane A vertical scroll */
 #ifdef LSB_FIRST
-      v_line = (line + vs[column]) & pf_row_mask;
+      v_line = (line + vs[vs_col[column]]) & pf_row_mask;
 #else
-      v_line = (line + (vs[column] >> 16)) & pf_row_mask;
+      v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #endif
 
       /* Plane A name table */
@@ -2798,7 +2839,7 @@ void render_bg_m5_vs(int line)
   if (w)
   {
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4)];
 
     /* Window name table */
     nt = (uint32 *)&vram[ntwb | ((line >> 3) << (6 + (reg[12] & 1)))];
@@ -2808,8 +2849,7 @@ void render_bg_m5_vs(int line)
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN)
     }
   }
 
@@ -2823,7 +2863,7 @@ void render_bg_m5_vs(int line)
 #endif
 
   /* Background line buffer */
-  lb = &linebuf[0][0x20];
+  lb = &linebuf[0][LB_BG];
 
   if(shift)
   {
@@ -2831,7 +2871,7 @@ void render_bg_m5_vs(int line)
     lb -= (0x10 - shift);
 
     /* Plane B vertical scroll */
-    v_line = (line + yscroll) & pf_row_mask;
+    v_line = (line + (vdp_wide ? VSCROLL_B(vs[0]) : yscroll)) & pf_row_mask;
 
     /* Plane B name table */
     nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -2847,9 +2887,9 @@ void render_bg_m5_vs(int line)
   {
     /* Plane B vertical scroll */
 #ifdef LSB_FIRST
-    v_line = (line + (vs[column] >> 16)) & pf_row_mask;
+    v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #else
-    v_line = (line + vs[column]) & pf_row_mask;
+    v_line = (line + vs[vs_col[column]]) & pf_row_mask;
 #endif
 
     /* Plane B name table */
@@ -2874,7 +2914,7 @@ void render_bg_m5_vs_enhanced(int line)
   int v_offset = 0;
 
   /* Scroll Planes common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = 0;
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = playfield_row_mask;
@@ -2882,7 +2922,7 @@ void render_bg_m5_vs_enhanced(int line)
   uint32 *vs          = (uint32 *)&vsram[0];
 
   /* Number of columns to draw */
-  int width = bitmap.viewport.w >> 4;
+  int width = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Layer priority table */
   uint8 *table = lut[(reg[12] & 8) >> 2];
@@ -2933,7 +2973,7 @@ void render_bg_m5_vs_enhanced(int line)
 #endif
 
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4) + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4) + shift];
 
     if(shift)
     {
@@ -2941,7 +2981,7 @@ void render_bg_m5_vs_enhanced(int line)
       dst -= 4;
 
       /* Plane A vertical scroll */
-      v_line = (line + yscroll) & pf_row_mask;
+      v_line = (line + ((vdp_wide && !start) ? VSCROLL_A(vs[0]) : yscroll)) & pf_row_mask;
 
       /* Plane A name table */
       nt = (uint32 *)&vram[ntab + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -2966,11 +3006,11 @@ void render_bg_m5_vs_enhanced(int line)
     {
       /* Plane A vertical scroll */
 #ifdef LSB_FIRST
-      v_line = (line + vs[column]) & pf_row_mask;
-      next_v_line = (line + vs[column + 1]) & pf_row_mask;
+      v_line = (line + vs[vs_col[column]]) & pf_row_mask;
+      next_v_line = (line + vs[vs_col[column + 1]]) & pf_row_mask;
 #else
-      v_line = (line + (vs[column] >> 16)) & pf_row_mask;
-      next_v_line = (line + (vs[column + 1] >> 16)) & pf_row_mask;
+      v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
+      next_v_line = (line + (vs[vs_col[column + 1]] >> 16)) & pf_row_mask;
 #endif
 
       if (column != end - 1)
@@ -3002,9 +3042,9 @@ void render_bg_m5_vs_enhanced(int line)
 #endif
 
 #ifdef LSB_FIRST
-      v_line = (line + v_offset + vs[column]) & pf_row_mask;
+      v_line = (line + v_offset + vs[vs_col[column]]) & pf_row_mask;
 #else
-      v_line = (line + v_offset + (vs[column] >> 16)) & pf_row_mask;
+      v_line = (line + v_offset + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #endif
 
       nt = (uint32 *)&vram[ntab + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -3042,7 +3082,7 @@ void render_bg_m5_vs_enhanced(int line)
   if (w)
   {
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4)];
 
     /* Window name table */
     nt = (uint32 *)&vram[ntwb | ((line >> 3) << (6 + (reg[12] & 1)))];
@@ -3052,8 +3092,7 @@ void render_bg_m5_vs_enhanced(int line)
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN)
     }
   }
 
@@ -3067,7 +3106,7 @@ void render_bg_m5_vs_enhanced(int line)
 #endif
 
   /* Background line buffer */
-  lb = &linebuf[0][0x20];
+  lb = &linebuf[0][LB_BG];
 
   if(shift)
   {
@@ -3075,7 +3114,7 @@ void render_bg_m5_vs_enhanced(int line)
     lb -= (0x10 - shift);
 
     /* Plane B vertical scroll */
-    v_line = (line + yscroll) & pf_row_mask;
+    v_line = (line + (vdp_wide ? VSCROLL_B(vs[0]) : yscroll)) & pf_row_mask;
 
     /* Plane B name table */
     nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
@@ -3091,11 +3130,11 @@ void render_bg_m5_vs_enhanced(int line)
   {
     /* Plane B vertical scroll */
 #ifdef LSB_FIRST
-    v_line = (line + (vs[column] >> 16)) & pf_row_mask;
-    next_v_line = (line + (vs[column + 1] >> 16)) & pf_row_mask;
+    v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
+    next_v_line = (line + (vs[vs_col[column + 1]] >> 16)) & pf_row_mask;
 #else
-    v_line = (line + vs[column]) & pf_row_mask;
-    next_v_line = (line + vs[column + 1]) & pf_row_mask;
+    v_line = (line + vs[vs_col[column]]) & pf_row_mask;
+    next_v_line = (line + vs[vs_col[column + 1]]) & pf_row_mask;
 #endif
 
     if (column != width - 1)
@@ -3121,7 +3160,7 @@ void render_bg_m5_vs_enhanced(int line)
   yscroll = (src[1] | atex);
   DRAW_BG_TILE(xscroll, yscroll)
 
-  v_line = (line + v_offset + (vs[column] >> 16)) & pf_row_mask;
+  v_line = (line + v_offset + (vs[vs_col[column]] >> 16)) & pf_row_mask;
   nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
   v_line = (v_line & 7) << 3;
   atbuf = nt[index & pf_col_mask];
@@ -3142,7 +3181,7 @@ void render_bg_m5_vs_enhanced(int line)
   yscroll = (src[1] | atex);
   DRAW_BG_TILE(xscroll, yscroll)
 
-  v_line = (line + vs[column]) & pf_row_mask;
+  v_line = (line + vs[vs_col[column]]) & pf_row_mask;
   nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
   v_line = (v_line & 7) << 3;
   atbuf = nt[index & pf_col_mask];
@@ -3165,7 +3204,7 @@ void render_bg_m5_vs_enhanced(int line)
   yscroll = (src[1] | atex);
   DRAW_BG_TILE(xscroll, yscroll)
 
-  v_line = (line + v_offset + (vs[column] >> 16)) & pf_row_mask;
+  v_line = (line + v_offset + (vs[vs_col[column]] >> 16)) & pf_row_mask;
   nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
   v_line = (v_line & 7) << 3;
   atbuf = nt[index & pf_col_mask];
@@ -3186,7 +3225,7 @@ void render_bg_m5_vs_enhanced(int line)
   yscroll = (src[1] | atex);
   DRAW_BG_TILE(xscroll, yscroll)
 
-  v_line = (line + vs[column]) & pf_row_mask;
+  v_line = (line + vs[vs_col[column]]) & pf_row_mask;
   nt = (uint32 *)&vram[ntbb + (((v_line >> 3) << pf_shift) & 0x1FC0)];
   v_line = (v_line & 7) << 3;
   atbuf = nt[index & pf_col_mask];
@@ -3211,14 +3250,14 @@ void render_bg_m5_im2(int line)
   uint8 *lb;
 
   /* Scroll Planes common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = *(uint32 *)&vsram[0];
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = (playfield_row_mask << 1) | 1;
   uint32 pf_shift     = playfield_shift;
 
   /* Number of columns to draw */
-  int width = bitmap.viewport.w >> 4;
+  int width = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Layer priority table */
   uint8 *table = lut[(reg[12] & 8) >> 2];
@@ -3265,7 +3304,7 @@ void render_bg_m5_im2(int line)
 #endif
 
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4) + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4) + shift];
 
     /* Plane A name table */
     nt = (uint32 *)&vram[ntab + (((v_line >> 4) << pf_shift) & 0x1FC0)];
@@ -3312,7 +3351,7 @@ void render_bg_m5_im2(int line)
   if (w)
   {
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4)];
 
     /* Window name table */
     nt = (uint32 *)&vram[ntwb | ((line >> 4) << (6 + (reg[12] & 1)))];
@@ -3322,8 +3361,7 @@ void render_bg_m5_im2(int line)
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN_IM2(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN_IM2)
     }
   }
 
@@ -3345,7 +3383,7 @@ void render_bg_m5_im2(int line)
   v_line = (v_line & 15) << 3;
 
   /* Background line buffer */
-  lb = &linebuf[0][0x20];
+  lb = &linebuf[0][LB_BG];
 
   if(shift)
   {
@@ -3371,7 +3409,7 @@ void render_bg_m5_im2_vs(int line)
   uint8 *lb;
 
   /* common data */
-  uint32 xscroll      = *(uint32 *)&vram[hscb + ((line & hscroll_mask) << 2)];
+  uint32 xscroll      = HSCROLL_M5(line);
   uint32 yscroll      = 0;
   uint32 pf_col_mask  = playfield_col_mask;
   uint32 pf_row_mask  = (playfield_row_mask << 1) | 1;
@@ -3379,7 +3417,7 @@ void render_bg_m5_im2_vs(int line)
   uint32 *vs          = (uint32 *)&vsram[0];
 
   /* Number of columns to draw */
-  int width = bitmap.viewport.w >> 4;
+  int width = (bitmap.viewport.w + 2*vdp_wide) >> 4;
 
   /* Layer priority table */
   uint8 *table = lut[(reg[12] & 8) >> 2];
@@ -3433,7 +3471,7 @@ void render_bg_m5_im2_vs(int line)
 #endif
 
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4) + shift];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4) + shift];
 
     if(shift)
     {
@@ -3441,7 +3479,7 @@ void render_bg_m5_im2_vs(int line)
       dst -= 4;
 
       /* Plane A vertical scroll */
-      v_line = (line + yscroll) & pf_row_mask;
+      v_line = (line + ((vdp_wide && !start) ? VSCROLL_A(vs[0]) : yscroll)) & pf_row_mask;
 
       /* Plane A name table */
       nt = (uint32 *)&vram[ntab + (((v_line >> 4) << pf_shift) & 0x1FC0)];
@@ -3466,9 +3504,9 @@ void render_bg_m5_im2_vs(int line)
     {
       /* Plane A vertical scroll */
 #ifdef LSB_FIRST
-      v_line = (line + vs[column]) & pf_row_mask;
+      v_line = (line + vs[vs_col[column]]) & pf_row_mask;
 #else
-      v_line = (line + (vs[column] >> 16)) & pf_row_mask;
+      v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #endif
 
       /* Plane A name table */
@@ -3496,7 +3534,7 @@ void render_bg_m5_im2_vs(int line)
   if (w)
   {
     /* Background line buffer */
-    dst = (uint32 *)&linebuf[0][0x20 + (start << 4)];
+    dst = (uint32 *)&linebuf[0][LB_BG + (start << 4)];
 
     /* Window name table */
     nt = (uint32 *)&vram[ntwb | ((line >> 4) << (6 + (reg[12] & 1)))];
@@ -3506,8 +3544,7 @@ void render_bg_m5_im2_vs(int line)
 
     for(column = start; column < end; column++)
     {
-      atbuf = nt[column];
-      DRAW_COLUMN_IM2(atbuf, v_line)
+      DRAW_WINDOW(DRAW_COLUMN_IM2)
     }
   }
 
@@ -3521,7 +3558,7 @@ void render_bg_m5_im2_vs(int line)
 #endif
 
   /* Background line buffer */
-  lb = &linebuf[0][0x20];
+  lb = &linebuf[0][LB_BG];
 
   if(shift)
   {
@@ -3529,7 +3566,7 @@ void render_bg_m5_im2_vs(int line)
     lb -= (0x10 - shift);
 
     /* Plane B vertical scroll */
-    v_line = (line + yscroll) & pf_row_mask;
+    v_line = (line + (vdp_wide ? VSCROLL_B(vs[0]) : yscroll)) & pf_row_mask;
 
     /* Plane B name table */
     nt = (uint32 *)&vram[ntbb + (((v_line >> 4) << pf_shift) & 0x1FC0)];
@@ -3545,9 +3582,9 @@ void render_bg_m5_im2_vs(int line)
   {
     /* Plane B vertical scroll */
 #ifdef LSB_FIRST
-    v_line = (line + (vs[column] >> 16)) & pf_row_mask;
+    v_line = (line + (vs[vs_col[column]] >> 16)) & pf_row_mask;
 #else
-    v_line = (line + vs[column]) & pf_row_mask;
+    v_line = (line + vs[vs_col[column]]) & pf_row_mask;
 #endif
 
     /* Plane B name table */
@@ -3606,7 +3643,7 @@ void render_obj_tms(int line)
     start -= ((color & 0x80) >> 2);
 
     /* Pointer to line buffer */
-    lb = &linebuf[0][0x20 + start];
+    lb = &linebuf[0][LB_X + start];
 
     if ((start + width) > 256)
     {
@@ -3687,14 +3724,14 @@ void render_obj_tms(int line)
     int line = v_counter - (bitmap.viewport.h - 144) / 2;
     if ((line < 0) || (line >= 144))
     {
-      memset(&linebuf[0][0x20], 0x40, 256);
+      memset(&linebuf[0][LB_X], 0x40, 256);
     }
     else
     {
       if (bitmap.viewport.x > 0)
       {
-        memset(&linebuf[0][0x20], 0x40, 48);
-        memset(&linebuf[0][0x20+48+160], 0x40, 48);
+        memset(&linebuf[0][LB_X], 0x40, 48);
+        memset(&linebuf[0][LB_X+48+160], 0x40, 48);
       }
     }
   }
@@ -3779,7 +3816,7 @@ void render_obj_m4(int line)
     }
 
     /* Pointer to line buffer */
-    lb = &linebuf[0][0x20 + xpos];
+    lb = &linebuf[0][LB_X + xpos];
 
     if (width > 8)
     {
@@ -3802,14 +3839,14 @@ void render_obj_m4(int line)
     int line = v_counter - (bitmap.viewport.h - 144) / 2;
     if ((line < 0) || (line >= 144))
     {
-      memset(&linebuf[0][0x20], 0x40, 256);
+      memset(&linebuf[0][LB_X], 0x40, 256);
     }
     else
     {
       if (bitmap.viewport.x > 0)
       {
-        memset(&linebuf[0][0x20], 0x40, 48);
-        memset(&linebuf[0][0x20+48+160], 0x40, 48);
+        memset(&linebuf[0][LB_X], 0x40, 48);
+        memset(&linebuf[0][LB_X+48+160], 0x40, 48);
       }
     }
   }
@@ -3862,7 +3899,7 @@ void render_obj_m5(int line)
     pixelcount += width;
 
     /* Is sprite across visible area ? */
-    if (((xpos + width) > 0) && (xpos < bitmap.viewport.w) && !masked)
+    if (((xpos + width) > -vdp_wide) && (xpos < (bitmap.viewport.w + vdp_wide)) && !masked)
     {
       /* Sprite attributes */
       attr = object_info->attr;
@@ -3883,7 +3920,7 @@ void render_obj_m5(int line)
       s = &name_lut[((attr >> 3) & 0x300) | (temp << 4) | ((v_line & 0x18) >> 1)];
 
       /* Pointer into line buffer */
-      lb = &linebuf[0][0x20 + xpos];
+      lb = &linebuf[0][LB_X + xpos];
 
       /* Max. number of sprite pixels rendered per line */
       if (pixelcount > max_pixels)
@@ -3942,7 +3979,7 @@ void render_obj_m5_ste(int line)
   int count = object_count[line];
 
   /* Clear sprite line buffer */
-  memset(&linebuf[1][0], 0, bitmap.viewport.w + 0x40);
+  memset(&linebuf[1][LB_BG - 0x20], 0, bitmap.viewport.w + 2*vdp_wide + 0x40);
 
   /* Draw sprites in front-to-back order */
   while (count--)
@@ -3975,7 +4012,7 @@ void render_obj_m5_ste(int line)
     pixelcount += width;
 
     /* Is sprite across visible area ? */
-    if (((xpos + width) > 0) && (xpos < bitmap.viewport.w) && !masked)
+    if (((xpos + width) > -vdp_wide) && (xpos < (bitmap.viewport.w + vdp_wide)) && !masked)
     {
       /* Sprite attributes */
       attr = object_info->attr;
@@ -3996,7 +4033,7 @@ void render_obj_m5_ste(int line)
       s = &name_lut[((attr >> 3) & 0x300) | (temp << 4) | ((v_line & 0x18) >> 1)];
 
       /* Pointer into line buffer */
-      lb = &linebuf[1][0x20 + xpos];
+      lb = &linebuf[1][LB_X + xpos];
 
       /* Adjust number of pixels to draw for sprite limit */
       if (pixelcount > max_pixels)
@@ -4026,7 +4063,7 @@ void render_obj_m5_ste(int line)
       spr_ovr = (pixelcount >= bitmap.viewport.w);
 
       /* Merge background & sprite layers */
-      merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[4], bitmap.viewport.w);
+      merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[4], bitmap.viewport.w + 2*vdp_wide);
 
       /* Stop sprite rendering */
       return;
@@ -4040,7 +4077,7 @@ void render_obj_m5_ste(int line)
   spr_ovr = 0;
 
   /* Merge background & sprite layers */
-  merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[4], bitmap.viewport.w);
+  merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[4], bitmap.viewport.w + 2*vdp_wide);
 }
 
 void render_obj_m5_im2(int line)
@@ -4090,7 +4127,7 @@ void render_obj_m5_im2(int line)
     pixelcount += width;
 
     /* Is sprite across visible area ? */
-    if (((xpos + width) > 0) && (xpos < bitmap.viewport.w) && !masked)
+    if (((xpos + width) > -vdp_wide) && (xpos < (bitmap.viewport.w + vdp_wide)) && !masked)
     {
       /* Sprite attributes */
       attr = object_info->attr;
@@ -4111,7 +4148,7 @@ void render_obj_m5_im2(int line)
       s = &name_lut[((attr >> 3) & 0x300) | (temp << 4) | ((v_line & 0x30) >> 2)];
 
       /* Pointer into line buffer */
-      lb = &linebuf[0][0x20 + xpos];
+      lb = &linebuf[0][LB_X + xpos];
 
       /* Adjust width for sprite limit */
       if (pixelcount > max_pixels)
@@ -4169,7 +4206,7 @@ void render_obj_m5_im2_ste(int line)
   int count = object_count[line];
 
   /* Clear sprite line buffer */
-  memset(&linebuf[1][0], 0, bitmap.viewport.w + 0x40);
+  memset(&linebuf[1][LB_BG - 0x20], 0, bitmap.viewport.w + 2*vdp_wide + 0x40);
 
   /* Draw sprites in front-to-back order */
   while (count--)
@@ -4202,7 +4239,7 @@ void render_obj_m5_im2_ste(int line)
     pixelcount += width;
 
     /* Is sprite across visible area ? */
-    if (((xpos + width) > 0) && (xpos < bitmap.viewport.w) && !masked)
+    if (((xpos + width) > -vdp_wide) && (xpos < (bitmap.viewport.w + vdp_wide)) && !masked)
     {
       /* Sprite attributes */
       attr = object_info->attr;
@@ -4223,7 +4260,7 @@ void render_obj_m5_im2_ste(int line)
       s = &name_lut[((attr >> 3) & 0x300) | (temp << 4) | ((v_line & 0x30) >> 2)];
 
       /* Pointer into line buffer */
-      lb = &linebuf[1][0x20 + xpos];
+      lb = &linebuf[1][LB_X + xpos];
 
       /* Adjust width for sprite limit */
       if (pixelcount > max_pixels)
@@ -4253,7 +4290,7 @@ void render_obj_m5_im2_ste(int line)
       spr_ovr = (pixelcount >= bitmap.viewport.w);
 
       /* Merge background & sprite layers */
-      merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[4], bitmap.viewport.w);
+      merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[4], bitmap.viewport.w + 2*vdp_wide);
 
       /* Stop sprite rendering */
       return;
@@ -4267,7 +4304,7 @@ void render_obj_m5_im2_ste(int line)
   spr_ovr = 0;
 
   /* Merge background & sprite layers */
-  merge(&linebuf[1][0x20], &linebuf[0][0x20], &linebuf[0][0x20], lut[4], bitmap.viewport.w);
+  merge(&linebuf[1][LB_BG], &linebuf[0][LB_BG], &linebuf[0][LB_BG], lut[4], bitmap.viewport.w + 2*vdp_wide);
 }
 
 
@@ -4769,6 +4806,16 @@ void window_clip(unsigned int data, unsigned int sw)
   /* Display width (16 or 20 columns) */
   sw = 16 + (sw << 2);
 
+  /* Widescreen: columns drawn on both sides */
+  if (vdp_wide)
+  {
+    if (hp)
+    {
+      hp = (hp > sw) ? 0x40 : (hp + (vdp_wide >> 4));
+    }
+    sw += (vdp_wide >> 3);
+  }
+
   if(hp)
   {
     if(hp > sw)
@@ -4796,6 +4843,52 @@ void window_clip(unsigned int data, unsigned int sw)
     clip[a].enable = 1;
     clip[w].enable = 0;
   }
+}
+
+
+/* Widescreen on or off, for the display mode and the settings: called when the
+   active display width is set, and with force once a frontend has set the side
+   borders (bitmap.viewport.x) or changed the settings. */
+void vdp_wide_update(int force)
+{
+  int i, columns = 0;
+
+  /* H40 Mode 5 only, the one with a picture as wide as the planes allow. Not
+     with the NTSC filter, whose picture would not fit the framebuffer. */
+  if (((system_hw & SYSTEM_PBC) == SYSTEM_MD) && (reg[1] & 0x04) && (reg[12] & 0x01) && !config.ntsc)
+  {
+    columns = (config.widescreen > VDP_WIDE_MAX) ? VDP_WIDE_MAX : config.widescreen;
+  }
+
+  if (!force && (vdp_wide == (columns << 4)))
+  {
+    return;
+  }
+
+  if (columns)
+  {
+    bitmap.viewport.x = columns << 4;
+  }
+  else if (vdp_wide)
+  {
+    /* back to the side borders of the settings */
+    bitmap.viewport.x = (config.overscan & 2) * 7;
+  }
+  vdp_wide = columns << 4;
+
+  for (i = 0; i < (int)sizeof(vs_col); i++)
+  {
+    int column = i - columns;
+    vs_col[i] = (!columns || ((column >= 0) && (column < 20))) ? column : ((column < 0) ? 0 : 19);
+  }
+
+  if (reg[1] & 0x04)
+  {
+    window_clip(reg[17], reg[12] & 1);
+  }
+
+  /* new frame width */
+  bitmap.viewport.changed |= 1;
 }
 
 
@@ -4881,12 +4974,12 @@ void render_line(int line)
     /* Render sprite layer */
     render_obj(line & 1);
 
-    /* Left-most column blanking */
-    if (reg[0] & 0x20)
+    /* Left-most column blanking (not in widescreen, where it is inside the picture) */
+    if ((reg[0] & 0x20) && !vdp_wide)
     {
       if (system_hw >= SYSTEM_MARKIII)
       {
-        memset(&linebuf[0][0x20], 0x40, 8);
+        memset(&linebuf[0][LB_X], 0x40, 8);
       }
     }
 
@@ -4896,11 +4989,11 @@ void render_line(int line)
       parse_satb(line);
     }
 
-    /* Horizontal borders */
-    if (bitmap.viewport.x > 0)
+    /* Horizontal borders (in widescreen the picture is in them) */
+    if ((bitmap.viewport.x > 0) && !vdp_wide)
     {
-      memset(&linebuf[0][0x20 - bitmap.viewport.x], 0x40, bitmap.viewport.x);
-      memset(&linebuf[0][0x20 + bitmap.viewport.w], 0x40, bitmap.viewport.x);
+      memset(&linebuf[0][LB_X - bitmap.viewport.x], 0x40, bitmap.viewport.x);
+      memset(&linebuf[0][LB_X + bitmap.viewport.w], 0x40, bitmap.viewport.x);
     }
   }
   else
@@ -4917,7 +5010,7 @@ void render_line(int line)
     }
 
     /* Blanked line */
-    memset(&linebuf[0][0x20 - bitmap.viewport.x], 0x40, bitmap.viewport.w + 2*bitmap.viewport.x);
+    memset(&linebuf[0][LB_X - bitmap.viewport.x], 0x40, bitmap.viewport.w + 2*bitmap.viewport.x);
   }
 
   /* Pixel color remapping */
@@ -4928,7 +5021,7 @@ void blank_line(int line, int offset, int width)
 {
   /* the whole line, or only part of it */
   line_blank = (offset <= -bitmap.viewport.x) && (width >= bitmap.viewport.w + 2*bitmap.viewport.x);
-  memset(&linebuf[0][0x20 + offset], 0x40, width);
+  memset(&linebuf[0][LB_X + offset], 0x40, width);
   remap_line(line);
 }
 
@@ -4938,7 +5031,7 @@ void remap_line(int line)
   int width = bitmap.viewport.w + 2*bitmap.viewport.x;
 
   /* Pixel line buffer */
-  uint8 *src = &linebuf[0][0x20 - bitmap.viewport.x];
+  uint8 *src = &linebuf[0][LB_X - bitmap.viewport.x];
 
   /* Adjust line offset in framebuffer */
   line = (line + bitmap.viewport.y) % lines_per_frame;

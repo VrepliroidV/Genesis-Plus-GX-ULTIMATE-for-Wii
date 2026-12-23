@@ -52,6 +52,7 @@ static const t_game_field fields[] =
   FIELD(ntsc_fringing, T_FLOAT),
   FIELD(ntsc_bleed, T_FLOAT),
   FIELD(overscan, T_U8),
+  FIELD(widescreen, T_U8),
   FIELD(gg_extra, T_U8),
   FIELD(aspect, T_U8),
   FIELD(xshift, T_S16),
@@ -299,6 +300,7 @@ void gamesettings_load(void)
 
       /* values the menus could not set */
       if (config.autocrop >= AUTOCROP_MODES) config.autocrop = AUTOCROP_OFF;
+      if (config.widescreen > VDP_WIDE_MAX) config.widescreen = 0;
       if (config.autocrop_scale >= AUTOCROP_SCALINGS) config.autocrop_scale = AUTOCROP_SCALE_SMOOTH;
       if (config.region_detect > 4) config.region_detect = 0;
       if (config.m68k_overclock < 1.0) config.m68k_overclock = 1.0;

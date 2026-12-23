@@ -135,6 +135,7 @@ typedef struct
   uint8 no_sprite_limit;
   uint8 enhanced_vscroll;
   uint8 enhanced_vscroll_limit;
+  uint8 widescreen; /* 16 pixels columns shown on each side in H40, 0 off (core/vdp_render.c) */
   uint8 cd_latency;
 #ifdef USE_PER_SOUND_CHANNELS_CONFIG
   unsigned int psg_ch_volumes[4];

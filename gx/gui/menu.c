@@ -453,6 +453,7 @@ static gui_item items_video[] =
   {NULL,NULL,"Trap Filter: ON",             "Enable/Disable VI hardware composite out filtering",56,132,276,48},
   {NULL,NULL,"Gamma Correction: 1.0",       "Adjust VI hardware gamma correction",               56,132,276,48},
 #endif
+  {NULL,NULL,"Widescreen: OFF",             "Show more of the game on both sides",               56,132,276,48},
   {NULL,NULL,"Auto Crop: OFF",              "Crop black borders around the game picture",        56,132,276,48},
   {NULL,NULL,"Crop Scaling: SMOOTH",        "How the cropped picture is enlarged",               56,132,276,48},
   {NULL,NULL,"Bezel: OFF",                  "PNG frame around the game (480i/480p)",             56,132,276,48},
@@ -2130,20 +2131,39 @@ static void systemmenu ()
  * Video Settings menu
  *
  ****************************************************************************/
-/* AUTOCROP_ITEM, AUTOCROP_SCALE_ITEM and BEZEL_ITEM are the lines just before VI_OFFSET */
+/* WIDESCREEN_ITEM, AUTOCROP_ITEM, AUTOCROP_SCALE_ITEM and BEZEL_ITEM are the lines just before VI_OFFSET */
 #ifdef HW_RVL
-#define VI_OFFSET 10
+#define VI_OFFSET 11
 static void update_gamma(void)
 {
   VIDEO_SetGamma((int)(config.gamma * 10.0));
   VIDEO_Flush();
 }
 #else
-#define VI_OFFSET 8
+#define VI_OFFSET 9
 #endif
+#define WIDESCREEN_ITEM (VI_OFFSET - 4)
 #define AUTOCROP_ITEM (VI_OFFSET - 3)
 #define AUTOCROP_SCALE_ITEM (VI_OFFSET - 2)
 #define BEZEL_ITEM (VI_OFFSET - 1)
+
+/* Widescreen: the width of the Mega Drive picture (core/vdp_render.c) */
+static void widescreen_text(gui_item *item)
+{
+  if (config.widescreen)
+  {
+    sprintf (item->text, "Widescreen: %d", 320 + config.widescreen * 32);
+    if (config.ntsc)
+      strcpy (item->comment, "Not with the NTSC filter: turn it off");
+    else
+      strcpy (item->comment, "Mega Drive/CD, pixels wide, without bezel");
+  }
+  else
+  {
+    sprintf (item->text, "Widescreen: OFF");
+    strcpy (item->comment, "Show more of the game on both sides");
+  }
+}
 
 static void autocrop_text(gui_item *item)
 {
@@ -2272,6 +2292,7 @@ static void videomenu ()
   sprintf (items[6].text, "Gamma Correction: %1.1f", config.gamma);
 #endif
 
+  widescreen_text(&items[WIDESCREEN_ITEM]);
   autocrop_text(&items[AUTOCROP_ITEM]);
   autocrop_scale_text(&items[AUTOCROP_SCALE_ITEM]);
   bezel_text(&items[BEZEL_ITEM]);
@@ -2463,6 +2484,13 @@ static void videomenu ()
         break;
       }
 #endif
+
+      case WIDESCREEN_ITEM: /*** Widescreen: OFF, then 352 to 448 pixels ***/
+      {
+        config.widescreen = (config.widescreen + 1) % (VDP_WIDE_MAX + 1);
+        widescreen_text(&items[WIDESCREEN_ITEM]);
+        break;
+      }
 
       case AUTOCROP_ITEM: /*** Auto crop of black borders ***/
       {

@@ -104,6 +104,12 @@
 /* Global variables */
 extern uint16 spr_col;
 
+/* Widescreen (vdp_render.c): the most 16 pixels columns on each side, and the
+   pixels shown there, 0 when off */
+#define VDP_WIDE_MAX 4
+extern int vdp_wide;
+extern void vdp_wide_update(int force);
+
 /* Function prototypes */
 extern void render_init(void);
 extern void render_reset(void);

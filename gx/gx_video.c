@@ -9,7 +9,8 @@
  *  see gx/utils/autocrop.h. The game quad is drawn with immediate texture
  *  coordinates so that only the visible part of the frame is shown. With the
  *  FPS counter, the automatic 68k overclock in use (main and Mega CD sub 68k)
- *  is shown under it.
+ *  is shown under it. The widescreen picture (config.widescreen, vdp_wide) is
+ *  shown with its pixels in shape, without a bezel.
  *
  *  Redistribution and use of this code or any derivative works are permitted
  *  provided that the following conditions are met:
@@ -612,12 +613,22 @@ static int gxBezelFile(char *path)
   return 1;
 }
 
-/* Loads the bezel of the setting (none in the original 240p modes), unless
-   it was tried already. Called with the GPU idle (menu -> emulation). */
+/* The widescreen picture is on: the side borders have the game in them
+   (vdp_wide is the one of Genesis Plus GX, not of PicoDrive's games) */
+#define WIDE_PICTURE (vdp_wide && !pico32x_active)
+
+/* A Mega Drive game with the widescreen setting (vdp_wide_update) */
+static int gxWideGame(void)
+{
+  return config.widescreen && !config.ntsc && !pico32x_active && ((system_hw & SYSTEM_PBC) == SYSTEM_MD);
+}
+
+/* Loads the bezel of the setting (none in the original 240p modes, nor in
+   widescreen: its window is for a 4:3 picture), unless it was tried already. Called with the GPU idle (menu -> emulation). */
 static void gxBezelUpdate(void)
 {
   char path[MAXPATHLEN];
-  if (!config.render || !gxBezelFile(path))
+  if (!config.render || gxWideGame() || !gxBezelFile(path))
   {
     bezel_free(&bezel);
     bezel_path[0] = 0;
@@ -705,7 +716,7 @@ static void gxSetAspectRatio(int *xscale, int *yscale)
     /* "H32" pixel clock = Master Clock / 10 = 5.3693175 Mhz (NTSC) or 5.3203424 Mhz (PAL) */
     /* "H40" pixel clock = Master Clock / 8 = 6.711646875 Mhz (NTSC) or 6.650428 Mhz (PAL) */
     /* (the 32X picture of PicoDrive has no borders: H40 without them) */
-    if ((config.overscan & 2) && !pico32x_active)
+    if ((config.overscan & 2) && !pico32x_active && !WIDE_PICTURE)
     {
       /* Horizontal borders are emulated */
       if (reg[12] & 1)
@@ -740,6 +751,18 @@ static void gxSetAspectRatio(int *xscale, int *yscale)
       /* Keep 4:3 aspect ratio on 16:9 output */
       *xscale = (*xscale * 3) / 4;
     }
+
+    /* Widescreen: the pixels keep their shape, the picture is wider */
+    if (WIDE_PICTURE)
+    {
+      *xscale = (*xscale * (bitmap.viewport.w + 2 * vdp_wide)) / bitmap.viewport.w;
+      if (*xscale > 360)
+      {
+        /* wider than the screen (4:3 TV): smaller, with black bars above and below */
+        *yscale = (*yscale * 360) / *xscale;
+        *xscale = 360;
+      }
+    }
   }
 
   /* Manual aspect ratio */
@@ -752,6 +775,12 @@ static void gxSetAspectRatio(int *xscale, int *yscale)
     if (!(reg[12] & 1) && !pico32x_active)
     {
         *xscale = (*xscale * 320) / 256;
+    }
+
+    /* Widescreen: the whole width of the screen, as the 320 pixels picture */
+    if (WIDE_PICTURE)
+    {
+      *xscale = 320;
     }
 
     /* Game Gear specific: if borders are disabled, upscale to fullscreen */
@@ -824,7 +853,7 @@ static void gxAutoCropBorder(int border[AUTOCROP_SIDES])
     return;
   }
 
-  if (bitmap.viewport.x > 0) x = bitmap.viewport.x;
+  if ((bitmap.viewport.x > 0) && !vdp_wide) x = bitmap.viewport.x; /* widescreen: the picture is in them */
   if (bitmap.viewport.y > 0) y = bitmap.viewport.y;
   border[AUTOCROP_TOP] = border[AUTOCROP_BOTTOM] = y;
 
@@ -843,7 +872,7 @@ static void gxAutoCropBorder(int border[AUTOCROP_SIDES])
     }
     left_blank_frames = 0;
   }
-  else if ((reg[0] & 0x20) && (system_hw >= SYSTEM_MARKIII))
+  else if ((reg[0] & 0x20) && (system_hw >= SYSTEM_MARKIII) && !vdp_wide)
   {
     /* leftmost 8 pixels in the backdrop colour (render_line), once it stays */
     if (left_blank_frames < LEFT_BLANK_FRAMES)
@@ -1079,7 +1108,7 @@ static void gxScreenPoint(int px, int py, int clamp, int *x, int *y)
 
 void gx_video_MapPointer(f32 fx, f32 fy, int *x, int *y)
 {
-  if (!rmode || (!bezel.texture && (tex_u0 == 0.0) && (tex_u1 == 1.0) && (tex_v0 == 0.0) && (tex_v1 == 1.0)))
+  if (!rmode || (!bezel.texture && !WIDE_PICTURE && (tex_u0 == 0.0) && (tex_u1 == 1.0) && (tex_v0 == 0.0) && (tex_v1 == 1.0)))
   {
     /* nothing cropped: the whole screen is the active area, as before */
     *x = fx * bitmap.viewport.w;
@@ -1333,7 +1362,7 @@ static void gxDrawOnScreenText(char *msg)
 {
   GXRModeObj *temp = vmode;
   int y = (40 * rmode->efbHeight) / 480;
-  int x = (bitmap.viewport.x > 0) ? (24 + bitmap.viewport.x) : 24;
+  int x = ((bitmap.viewport.x > 0) && !WIDE_PICTURE) ? (24 + bitmap.viewport.x) : 24;
   x = (x * rmode->fbWidth) / rmode->viWidth;
 
   vmode = rmode;
@@ -2131,6 +2160,12 @@ void gx_video_Start(void)
   else
   {
     bitmap.viewport.x = (config.overscan & 2) * 7;
+  }
+
+  /* widescreen, from the settings (the 32X picture is PicoDrive's) */
+  if (!pico32x_active)
+  {
+    vdp_wide_update(1);
   }
 
   /* force viewport update */
