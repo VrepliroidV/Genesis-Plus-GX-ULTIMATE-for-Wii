@@ -6,7 +6,7 @@
 
 ## Leitor de Controles USB / USB Controller Reader
 
-**[Abrir o Leitor de Controles USB](https://vrepliroidv.github.io/GenesisPlusGX-ULTIMATE/leitor-controles-usb.html?lang=pt)** · **[Open the USB Controller Reader](https://vrepliroidv.github.io/GenesisPlusGX-ULTIMATE/leitor-controles-usb.html?lang=en)**
+**[Abrir o Leitor de Controles USB](https://vrepliroidv.github.io/Genesis-Plus-GX-ULTIMATE-for-Wii/leitor-controles-usb.html?lang=pt)** · **[Open the USB Controller Reader](https://vrepliroidv.github.io/Genesis-Plus-GX-ULTIMATE-for-Wii/leitor-controles-usb.html?lang=en)**
 
 Seu controle USB ou receptor 2.4 GHz não funciona no Wii? Abra o leitor no
 computador, no Chrome ou no Edge, plugue o receptor e siga os passos: ele lê o
