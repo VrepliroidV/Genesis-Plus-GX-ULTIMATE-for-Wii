@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Leitor de Controles USB</title>
-<meta name="description" content="Lê o ID de um controle USB ou receptor 2.4 GHz e qual byte cada botão muda, para configurar o controle no Genesis Plus GX ULTIMATE e no Snes9x GX ULTIMATE (Wii).">
+<meta name="description" content="Lê o ID de um controle USB ou receptor 2.4 GHz e qual byte cada botão muda, para configurar o controle no Genesis Plus GX ULTIMATE e no Snes9x GX ULTIMATE (Wii). Reads a USB controller or 2.4 GHz receiver: its ID and the byte each button changes. Português (BR) e English.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -58,6 +58,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(-
   display: grid; gap: 22px;
 }
 .top { display: grid; gap: 6px; }
+.toprow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .top h1 { margin: 0; font: 600 32px/1.1 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
 .lede { margin: 0; color: var(--muted); max-width: 64ch; }
 
@@ -196,11 +197,17 @@ pre.desctext {
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Leitor de Controles USB</h1>
-    <p class="lede">Mostra o ID do receptor 2.4 GHz e qual byte cada botão muda. Com esse resultado dá para fazer o controle funcionar no Genesis Plus GX ULTIMATE e no Snes9x GX ULTIMATE, no Wii.</p>
+    <div class="toprow">
+      <h1 data-t="title">Leitor de Controles USB</h1>
+      <div class="seg lang" role="radiogroup" data-ta="aria-label:langLabel" aria-label="Idioma">
+        <label><input type="radio" name="lang" id="langPt" value="pt"><span>Português (BR)</span></label>
+        <label><input type="radio" name="lang" id="langEn" value="en"><span>English</span></label>
+      </div>
+    </div>
+    <p class="lede" data-t="lede">Mostra o ID do receptor 2.4 GHz e qual byte cada botão muda. Com esse resultado dá para fazer o controle funcionar no Genesis Plus GX ULTIMATE e no Snes9x GX ULTIMATE, no Wii.</p>
   </header>
 
-  <div id="unsupported" class="notice" hidden>
+  <div id="unsupported" class="notice" data-th="unsupported" hidden>
     <strong>Este navegador não dá acesso a dispositivos USB.</strong>
     Abra esta página no computador, no Chrome ou no Edge. Pelo celular, no Firefox ou no Safari não funciona.
   </div>
@@ -208,37 +215,37 @@ pre.desctext {
   <main class="grid">
     <div class="steps">
       <section class="step active" id="s1">
-        <h2><span class="n">1</span>Conectar o receptor</h2>
-        <p>Plugue o receptor na USB do computador e ligue o controle até ele parear.</p>
+        <h2><span class="n">1</span><span data-t="s1Title">Conectar o receptor</span></h2>
+        <p data-t="s1Text">Plugue o receptor na USB do computador e ligue o controle até ele parear.</p>
         <div class="row">
-          <button id="btnPick" class="primary" type="button">Escolher receptor</button>
-          <button id="btnPickAll" type="button">Mostrar todos os dispositivos</button>
+          <button id="btnPick" class="primary" type="button" data-t="btnPick">Escolher receptor</button>
+          <button id="btnPickAll" type="button" data-t="btnPickAll">Mostrar todos os dispositivos</button>
         </div>
         <div id="devCard" class="devcard" hidden>
           <div>
-            <div class="label">Dispositivo</div>
+            <div class="label" data-t="device">Dispositivo</div>
             <div id="devName" class="devname"></div>
           </div>
-          <button id="btnDisconnect" class="small" type="button">Desconectar</button>
+          <button id="btnDisconnect" class="small" type="button" data-t="btnDisconnect">Desconectar</button>
           <dl>
             <div><dt>VID:PID</dt><dd id="devIds" class="mono"></dd></div>
-            <div><dt>Relatórios/s</dt><dd id="devRate" class="mono">0</dd></div>
+            <div><dt data-t="rate">Relatórios/s</dt><dd id="devRate" class="mono">0</dd></div>
           </dl>
         </div>
         <p id="connStatus" class="status" aria-live="polite"></p>
         <details class="help">
-          <summary>O receptor não aparece na lista?</summary>
+          <summary data-t="helpTitle">O receptor não aparece na lista?</summary>
           <ul>
-            <li>Confira se o controle está ligado e pareado com o receptor (luz fixa, sem piscar).</li>
-            <li>Tente <strong>Mostrar todos os dispositivos</strong>.</li>
-            <li>Alguns receptores entram no modo Xbox 360 no Windows, e esse modo não aparece aqui. Abra o Gerenciador de Dispositivos, clique duas vezes no receptor, vá em <em>Detalhes</em> e escolha <em>IDs de hardware</em>. Mande essa linha (a que tem <code>VID_xxxx&amp;PID_xxxx</code>) para quem pediu o teste.</li>
+            <li data-t="help1">Confira se o controle está ligado e pareado com o receptor (luz fixa, sem piscar).</li>
+            <li data-th="help2">Tente <strong>Mostrar todos os dispositivos</strong>.</li>
+            <li data-th="help3">Alguns receptores entram no modo Xbox 360 no Windows, e esse modo não aparece aqui. Abra o Gerenciador de Dispositivos, clique duas vezes no receptor, vá em <em>Detalhes</em> e escolha <em>IDs de hardware</em>. Mande essa linha (a que tem <code>VID_xxxx&amp;PID_xxxx</code>) para quem pediu o teste.</li>
           </ul>
         </details>
       </section>
 
       <section class="step locked" id="s2">
-        <h2><span class="n">2</span>Gravar o repouso</h2>
-        <p>Deixe o controle ligado sem apertar nada. A página grava 1,5 segundo de leitura para saber como é o controle parado.</p>
+        <h2><span class="n">2</span><span data-t="s2Title">Gravar o repouso</span></h2>
+        <p data-t="s2Text">Deixe o controle ligado sem apertar nada. A página grava 1,5 segundo de leitura para saber como é o controle parado.</p>
         <div class="row">
           <button id="btnBaseline" class="primary" type="button" disabled>Gravar repouso</button>
         </div>
@@ -246,58 +253,58 @@ pre.desctext {
       </section>
 
       <section class="step locked" id="s3">
-        <h2><span class="n">3</span>Apertar os botões</h2>
-        <p>Escolha o tipo de controle. Depois aperte e solte cada botão que aparecer, um de cada vez.</p>
-        <div class="seg" role="radiogroup" aria-label="Tipo de controle">
+        <h2><span class="n">3</span><span data-t="s3Title">Apertar os botões</span></h2>
+        <p data-t="s3Text">Escolha o tipo de controle. Depois aperte e solte cada botão que aparecer, um de cada vez.</p>
+        <div class="seg" role="radiogroup" data-ta="aria-label:profileLabel" aria-label="Tipo de controle">
           <label><input type="radio" name="profile" id="profSnes" value="snes" checked><span>SNES</span></label>
           <label><input type="radio" name="profile" id="profMd" value="md"><span>Mega Drive</span></label>
         </div>
         <div id="prompt" class="prompt" aria-live="assertive">
-          <span class="verb" id="promptVerb">Aguardando</span>
-          <span class="key" id="promptKey">Conecte o receptor</span>
+          <span class="verb" id="promptVerb"></span>
+          <span class="key" id="promptKey"></span>
           <span class="count" id="promptCount"></span>
         </div>
         <div class="row">
-          <button id="btnSkip" type="button" disabled>Pular este botão</button>
-          <button id="btnBack" type="button" disabled>Voltar um</button>
-          <button id="btnRestart" type="button" disabled>Recomeçar botões</button>
+          <button id="btnSkip" type="button" disabled data-t="btnSkip">Pular este botão</button>
+          <button id="btnBack" type="button" disabled data-t="btnBack">Voltar um</button>
+          <button id="btnRestart" type="button" disabled data-t="btnRestart">Recomeçar botões</button>
         </div>
       </section>
 
       <section class="step locked" id="s4">
-        <h2><span class="n">4</span>Copiar o resultado</h2>
-        <p>Copie o texto abaixo e mande para quem pediu o teste. Para o segundo controle, toque em <strong>Mapear outro controle</strong>; os dois ficam no mesmo texto.</p>
-        <textarea id="out" readonly spellcheck="false" aria-label="Resultado" placeholder="O resultado aparece aqui quando você terminar os botões."></textarea>
+        <h2><span class="n">4</span><span data-t="s4Title">Copiar o resultado</span></h2>
+        <p data-th="s4Text">Copie o texto abaixo e mande para quem pediu o teste. Para o segundo controle, toque em <strong>Mapear outro controle</strong>; os dois ficam no mesmo texto.</p>
+        <textarea id="out" readonly spellcheck="false" data-ta="aria-label:result,placeholder:resultEmpty" aria-label="Resultado" placeholder="O resultado aparece aqui quando você terminar os botões."></textarea>
         <div class="row">
-          <button id="btnCopy" class="primary" type="button" disabled>Copiar resultado</button>
-          <button id="btnNext" type="button" disabled>Mapear outro controle</button>
-          <button id="btnClear" class="small" type="button" disabled>Apagar resultados</button>
+          <button id="btnCopy" class="primary" type="button" disabled data-t="btnCopy">Copiar resultado</button>
+          <button id="btnNext" type="button" disabled data-t="btnNext">Mapear outro controle</button>
+          <button id="btnClear" class="small" type="button" disabled data-t="btnClear">Apagar resultados</button>
         </div>
         <p id="copyStatus" class="status" aria-live="polite"></p>
       </section>
     </div>
 
-    <aside class="live" aria-label="Relatório ao vivo">
+    <aside class="live" data-ta="aria-label:liveTitle" aria-label="Relatório ao vivo">
       <div class="livehead">
-        <h2>Relatório ao vivo</h2>
-        <span id="liveTag" class="tag">Exemplo</span>
+        <h2 data-t="liveTitle">Relatório ao vivo</h2>
+        <span id="liveTag" class="tag"></span>
       </div>
       <p id="liveCaption" class="caption"></p>
       <div id="bytes" class="bytes"></div>
       <div class="legend">
-        <span><i class="sw diff"></i>diferente do repouso</span>
-        <span><i class="sw noisy"></i>oscila sozinho (ignorado)</span>
+        <span><i class="sw diff"></i><span data-t="legendDiff">diferente do repouso</span></span>
+        <span><i class="sw noisy"></i><span data-t="legendNoisy">oscila sozinho (ignorado)</span></span>
       </div>
-      <h3>Botões</h3>
+      <h3 data-t="buttonsTitle">Botões</h3>
       <ol id="btnList" class="btnlist"></ol>
       <details class="desc">
-        <summary>Descritor HID (avançado)</summary>
-        <pre id="descText" class="desctext">Conecte um receptor para ver como ele descreve os próprios dados.</pre>
+        <summary data-t="descTitle">Descritor HID (avançado)</summary>
+        <pre id="descText" class="desctext"></pre>
       </details>
     </aside>
   </main>
 
-  <footer class="caption">
+  <footer class="caption" data-th="footer">
     Ferramenta do <a href="https://github.com/VrepliroidV/GenesisPlusGX-ULTIMATE">Genesis Plus GX ULTIMATE</a>, de VrepliroidV (Repliroid do Futuro). Nada sai do seu computador: a página só lê o controle, e o resultado fica no seu navegador até você copiar.
   </footer>
 </div>
@@ -311,16 +318,237 @@ pre.desctext {
   const hexStr = (b) => Array.from(b, (v) => hx(v)).join(' ');
   const popcount = (n) => { let c = 0; while (n) { c += n & 1; n >>>= 1; } return c; };
 
+  /* ---------- idiomas / languages ---------- */
+  const REPO = '<a href="https://github.com/VrepliroidV/GenesisPlusGX-ULTIMATE">Genesis Plus GX ULTIMATE</a>';
+  const STR = {
+    pt: {
+      htmlLang: 'pt-BR',
+      title: 'Leitor de Controles USB',
+      langLabel: 'Idioma',
+      lede: 'Mostra o ID do receptor 2.4 GHz e qual byte cada botão muda. Com esse resultado dá para fazer o controle funcionar no Genesis Plus GX ULTIMATE e no Snes9x GX ULTIMATE, no Wii.',
+      unsupported: '<strong>Este navegador não dá acesso a dispositivos USB.</strong> Abra esta página no computador, no Chrome ou no Edge. Pelo celular, no Firefox ou no Safari não funciona.',
+      s1Title: 'Conectar o receptor',
+      s1Text: 'Plugue o receptor na USB do computador e ligue o controle até ele parear.',
+      btnPick: 'Escolher receptor',
+      btnPickAll: 'Mostrar todos os dispositivos',
+      device: 'Dispositivo',
+      btnDisconnect: 'Desconectar',
+      rate: 'Relatórios/s',
+      helpTitle: 'O receptor não aparece na lista?',
+      help1: 'Confira se o controle está ligado e pareado com o receptor (luz fixa, sem piscar).',
+      help2: 'Tente <strong>Mostrar todos os dispositivos</strong>.',
+      help3: 'Alguns receptores entram no modo Xbox 360 no Windows, e esse modo não aparece aqui. Abra o Gerenciador de Dispositivos, clique duas vezes no receptor, vá em <em>Detalhes</em> e escolha <em>IDs de hardware</em>. Mande essa linha (a que tem <code>VID_xxxx&amp;PID_xxxx</code>) para quem pediu o teste.',
+      s2Title: 'Gravar o repouso',
+      s2Text: 'Deixe o controle ligado sem apertar nada. A página grava 1,5 segundo de leitura para saber como é o controle parado.',
+      btnBaseline: 'Gravar repouso',
+      btnBaselineAgain: 'Gravar repouso de novo',
+      s3Title: 'Apertar os botões',
+      s3Text: 'Escolha o tipo de controle. Depois aperte e solte cada botão que aparecer, um de cada vez.',
+      profileLabel: 'Tipo de controle',
+      btnSkip: 'Pular este botão',
+      btnBack: 'Voltar um',
+      btnRestart: 'Recomeçar botões',
+      s4Title: 'Copiar o resultado',
+      s4Text: 'Copie o texto abaixo e mande para quem pediu o teste. Para o segundo controle, toque em <strong>Mapear outro controle</strong>; os dois ficam no mesmo texto.',
+      result: 'Resultado',
+      resultEmpty: 'O resultado aparece aqui quando você terminar os botões.',
+      btnCopy: 'Copiar resultado',
+      btnNext: 'Mapear outro controle',
+      btnClear: 'Apagar resultados',
+      liveTitle: 'Relatório ao vivo',
+      legendDiff: 'diferente do repouso',
+      legendNoisy: 'oscila sozinho (ignorado)',
+      buttonsTitle: 'Botões',
+      descTitle: 'Descritor HID (avançado)',
+      descEmpty: 'Conecte um receptor para ver como ele descreve os próprios dados.',
+      descNone: 'O receptor não informou coleções.',
+      footer: 'Ferramenta do ' + REPO + ', de VrepliroidV (Repliroid do Futuro). Nada sai do seu computador: a página só lê o controle, e o resultado fica no seu navegador até você copiar.',
+      // botões
+      up: 'Cima', down: 'Baixo', left: 'Esquerda', right: 'Direita',
+      lIfAny: 'L (se tiver)', rIfAny: 'R (se tiver)',
+      // descritor HID
+      hidButton: 'botão', dpadUp: 'D-pad cima', dpadDown: 'D-pad baixo', dpadRight: 'D-pad direita', dpadLeft: 'D-pad esquerda',
+      padding: 'preenchimento', collection: 'coleção', inputReport: 'entrada, report {0}:',
+      // mensagens
+      errUnknown: 'Erro desconhecido.',
+      errNotFound: 'Nenhum dispositivo escolhido.',
+      errSecurity: 'O navegador bloqueou o acesso USB nesta página. Abra o link direto no Chrome ou no Edge do computador, e não dentro de outro aplicativo.',
+      errNotAllowed: 'O navegador ou o sistema negou o acesso ao receptor. Feche outros programas que estejam usando o controle e tente de novo.',
+      openFail: 'Não consegui abrir o receptor. {0}',
+      connected: 'Conectado. Aperte qualquer botão para conferir se chegam dados.',
+      noName: '(sem nome)',
+      unplugged: 'O receptor foi desconectado.',
+      disconnected: 'Desconectado.',
+      recording: 'Gravando… não toque no controle.',
+      noData: 'O receptor não mandou nenhum dado. Aperte e solte qualquer botão e grave de novo.',
+      restDone: 'Repouso gravado: {0} bytes',
+      restNoisy1: ', 1 byte oscila sozinho e será ignorado.',
+      restNoisyN: ', {0} bytes oscilam sozinhos e serão ignorados.',
+      restQuiet: ', nenhum byte oscilando.',
+      copied: 'Copiado. Agora é só colar na mensagem para quem pediu o teste.',
+      selected: 'Selecionei o texto. Use Ctrl+C para copiar.',
+      nextPlug: 'Plugue o próximo receptor e toque em Escolher receptor.',
+      cleared: 'Resultados apagados.',
+      // ao vivo
+      tagExample: 'Exemplo', tagLive: 'Ao vivo',
+      liveExample: 'Exemplo de um controle genérico com o botão A apertado: o byte 5 sai de 0f para 2f. Conecte um receptor para ver o seu.',
+      liveNothing: 'Conectado, mas nada chegou ainda. Aperte qualquer botão do controle.',
+      liveRid: 'Report ID {0} (o byte 0 é o ID)', liveNoRid: 'Report sem ID',
+      liveDiff: 'em laranja, o que mudou em relação ao repouso.',
+      liveNoBase: 'grave o repouso para destacar o que muda.',
+      now: 'agora', skipped: 'pulado', hat: 'hat', axis: 'eixo',
+      // pedido
+      waiting: 'Aguardando', connectIt: 'Conecte o receptor', recordIt: 'Grave o repouso',
+      registered: 'Registrado', release: 'Solte {0}', pressRelease: 'Aperte e solte',
+      count: '{0} de {1}', done: 'Pronto', allRead: 'Todos os botões lidos',
+      // resultado
+      blkController: '== Controle {0}: {1} ==', blkProfile: 'perfil', blkReport: 'report',
+      blkRid: 'ID {0} (byte 0 = ID)', blkNoRid: 'sem ID', blkRest: 'repouso', blkNoisy: 'oscilam',
+      blkNone: 'nenhum', blkOthers: 'outros', blkButtons: 'botões:', blkDesc: 'descritor:',
+      ruleHat: 'byte {0} hat, nibble {1}, cima={2}, neutro={3}', nibbleHigh: 'alto', nibbleLow: 'baixo',
+      ruleAxis: 'byte {0} eixo {1} ({2} -> {3})', axisLow: 'baixo', axisHigh: 'alto'
+    },
+    en: {
+      htmlLang: 'en',
+      title: 'USB Controller Reader',
+      langLabel: 'Language',
+      lede: 'Shows the ID of the 2.4 GHz receiver and which byte each button changes. With this result the controller can be made to work in Genesis Plus GX ULTIMATE and Snes9x GX ULTIMATE, on the Wii.',
+      unsupported: '<strong>This browser does not give access to USB devices.</strong> Open this page on a computer, in Chrome or Edge. It does not work on a phone, in Firefox or in Safari.',
+      s1Title: 'Connect the receiver',
+      s1Text: 'Plug the receiver into a USB port of the computer and turn the controller on until it pairs.',
+      btnPick: 'Choose receiver',
+      btnPickAll: 'Show all devices',
+      device: 'Device',
+      btnDisconnect: 'Disconnect',
+      rate: 'Reports/s',
+      helpTitle: 'The receiver is not in the list?',
+      help1: 'Check that the controller is on and paired with the receiver (steady light, not blinking).',
+      help2: 'Try <strong>Show all devices</strong>.',
+      help3: 'Some receivers switch to Xbox 360 mode on Windows, and that mode does not show up here. Open Device Manager, double-click the receiver, go to <em>Details</em> and choose <em>Hardware Ids</em>. Send that line (the one with <code>VID_xxxx&amp;PID_xxxx</code>) to whoever asked for the test.',
+      s2Title: 'Record the rest state',
+      s2Text: 'Leave the controller on without pressing anything. The page records 1.5 seconds of reports to learn what the controller looks like at rest.',
+      btnBaseline: 'Record rest state',
+      btnBaselineAgain: 'Record rest state again',
+      s3Title: 'Press the buttons',
+      s3Text: 'Choose the controller type. Then press and release each button shown, one at a time.',
+      profileLabel: 'Controller type',
+      btnSkip: 'Skip this button',
+      btnBack: 'Back one',
+      btnRestart: 'Restart buttons',
+      s4Title: 'Copy the result',
+      s4Text: 'Copy the text below and send it to whoever asked for the test. For a second controller, tap <strong>Map another controller</strong>; both go in the same text.',
+      result: 'Result',
+      resultEmpty: 'The result shows up here when you finish the buttons.',
+      btnCopy: 'Copy result',
+      btnNext: 'Map another controller',
+      btnClear: 'Clear results',
+      liveTitle: 'Live report',
+      legendDiff: 'different from rest',
+      legendNoisy: 'changes by itself (ignored)',
+      buttonsTitle: 'Buttons',
+      descTitle: 'HID descriptor (advanced)',
+      descEmpty: 'Connect a receiver to see how it describes its own data.',
+      descNone: 'The receiver reported no collections.',
+      footer: 'A tool of ' + REPO + ', by VrepliroidV (Repliroid do Futuro). Nothing leaves your computer: the page only reads the controller, and the result stays in your browser until you copy it.',
+      up: 'Up', down: 'Down', left: 'Left', right: 'Right',
+      lIfAny: 'L (if any)', rIfAny: 'R (if any)',
+      hidButton: 'button', dpadUp: 'D-pad up', dpadDown: 'D-pad down', dpadRight: 'D-pad right', dpadLeft: 'D-pad left',
+      padding: 'padding', collection: 'collection', inputReport: 'input, report {0}:',
+      errUnknown: 'Unknown error.',
+      errNotFound: 'No device chosen.',
+      errSecurity: 'The browser blocked USB access on this page. Open the link directly in Chrome or Edge on a computer, not inside another app.',
+      errNotAllowed: 'The browser or the system denied access to the receiver. Close other programs that use the controller and try again.',
+      openFail: 'Could not open the receiver. {0}',
+      connected: 'Connected. Press any button to check that data arrives.',
+      noName: '(no name)',
+      unplugged: 'The receiver was disconnected.',
+      disconnected: 'Disconnected.',
+      recording: 'Recording… do not touch the controller.',
+      noData: 'The receiver sent no data. Press and release any button and record again.',
+      restDone: 'Rest state recorded: {0} bytes',
+      restNoisy1: ', 1 byte changes by itself and will be ignored.',
+      restNoisyN: ', {0} bytes change by themselves and will be ignored.',
+      restQuiet: ', no byte changing by itself.',
+      copied: 'Copied. Now just paste it in a message to whoever asked for the test.',
+      selected: 'Text selected. Press Ctrl+C to copy.',
+      nextPlug: 'Plug in the next receiver and tap Choose receiver.',
+      cleared: 'Results cleared.',
+      tagExample: 'Example', tagLive: 'Live',
+      liveExample: 'Example of a generic controller with button A pressed: byte 5 goes from 0f to 2f. Connect a receiver to see yours.',
+      liveNothing: 'Connected, but nothing has arrived yet. Press any button on the controller.',
+      liveRid: 'Report ID {0} (byte 0 is the ID)', liveNoRid: 'Report without ID',
+      liveDiff: 'in orange, what changed from the rest state.',
+      liveNoBase: 'record the rest state to highlight what changes.',
+      now: 'now', skipped: 'skipped', hat: 'hat', axis: 'axis',
+      waiting: 'Waiting', connectIt: 'Connect the receiver', recordIt: 'Record the rest state',
+      registered: 'Registered', release: 'Release {0}', pressRelease: 'Press and release',
+      count: '{0} of {1}', done: 'Done', allRead: 'All buttons read',
+      blkController: '== Controller {0}: {1} ==', blkProfile: 'profile', blkReport: 'report',
+      blkRid: 'ID {0} (byte 0 = ID)', blkNoRid: 'no ID', blkRest: 'rest', blkNoisy: 'noisy',
+      blkNone: 'none', blkOthers: 'others', blkButtons: 'buttons:', blkDesc: 'descriptor:',
+      ruleHat: 'byte {0} hat, {1} nibble, up={2}, neutral={3}', nibbleHigh: 'high', nibbleLow: 'low',
+      ruleAxis: 'byte {0} axis {1} ({2} -> {3})', axisLow: 'low', axisHigh: 'high'
+    }
+  };
+  const LANG_KEY = 'leitor-controles-usb:idioma';
+  let lang = 'pt';
+  const t = (key, ...args) => {
+    const s = (STR[lang] && STR[lang][key]) ?? STR.pt[key] ?? key;
+    return s.replace(/\{(\d)\}/g, (m, i) => (args[i] ?? ''));
+  };
+
+  function pickLang() {
+    let q = null;
+    try { q = new URLSearchParams(location.search).get('lang'); } catch (e) { /* sem URL */ }
+    if (q && STR[q]) return q;
+    try { const v = localStorage.getItem(LANG_KEY); if (v && STR[v]) return v; } catch (e) { /* sem armazenamento */ }
+    const nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+    return /^pt/i.test(nav) ? 'pt' : 'en';
+  }
+
+  function applyStatic() {
+    document.documentElement.lang = t('htmlLang');
+    document.title = t('title');
+    document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+    document.querySelectorAll('[data-th]').forEach((el) => { el.innerHTML = t(el.dataset.th); });
+    document.querySelectorAll('[data-ta]').forEach((el) => {
+      for (const pair of el.dataset.ta.split(',')) {
+        const [attr, key] = pair.split(':');
+        el.setAttribute(attr, t(key));
+      }
+    });
+    $('#langPt').checked = lang === 'pt';
+    $('#langEn').checked = lang === 'en';
+  }
+
+  function setLang(l, remember) {
+    if (!STR[l]) return;
+    lang = l;
+    if (remember) {
+      try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* sem armazenamento */ }
+      try {
+        const u = new URL(location.href);
+        u.searchParams.set('lang', l);
+        history.replaceState(null, '', u);
+      } catch (e) { /* endereço sem histórico */ }
+    }
+    applyStatic();
+    if (st.phase === 'done' && st.currentBlock) st.currentBlock = buildBlock();
+    renderStatuses();
+    renderAll();
+  }
+
+  /* ---------- controles ---------- */
   const PROFILES = {
     snes: { label: 'SNES', buttons: [
-      ['up', 'Cima'], ['down', 'Baixo'], ['left', 'Esquerda'], ['right', 'Direita'],
+      ['up', '@up'], ['down', '@down'], ['left', '@left'], ['right', '@right'],
       ['b', 'B'], ['a', 'A'], ['y', 'Y'], ['x', 'X'], ['l', 'L'], ['r', 'R'],
       ['select', 'Select'], ['start', 'Start']
     ] },
     md: { label: 'Mega Drive', buttons: [
-      ['up', 'Cima'], ['down', 'Baixo'], ['left', 'Esquerda'], ['right', 'Direita'],
+      ['up', '@up'], ['down', '@down'], ['left', '@left'], ['right', '@right'],
       ['a', 'A'], ['b', 'B'], ['c', 'C'], ['x', 'X'], ['y', 'Y'], ['z', 'Z'],
-      ['start', 'Start'], ['select', 'Select'], ['l', 'L (se tiver)'], ['r', 'R (se tiver)']
+      ['start', 'Start'], ['select', 'Select'], ['l', '@lIfAny'], ['r', '@rIfAny']
     ] }
   };
   const DIRS = ['up', 'down', 'left', 'right'];
@@ -342,20 +570,21 @@ pre.desctext {
   };
 
   const buttons = () => PROFILES[st.profile].buttons;
+  const btnLabel = (label) => (label[0] === '@' ? t(label.slice(1)) : label);
 
   /* ---------- descritor HID ---------- */
   const GD = { 0x04: 'Joystick', 0x05: 'Gamepad', 0x30: 'X', 0x31: 'Y', 0x32: 'Z', 0x33: 'Rx', 0x34: 'Ry',
-    0x35: 'Rz', 0x36: 'Slider', 0x37: 'Dial', 0x38: 'Wheel', 0x39: 'Hat', 0x90: 'D-pad cima',
-    0x91: 'D-pad baixo', 0x92: 'D-pad direita', 0x93: 'D-pad esquerda' };
+    0x35: 'Rz', 0x36: 'Slider', 0x37: 'Dial', 0x38: 'Wheel', 0x39: 'Hat', 0x90: '@dpadUp',
+    0x91: '@dpadDown', 0x92: '@dpadRight', 0x93: '@dpadLeft' };
   function usageName(page, u) {
-    if (page === 0x09) return 'botão ' + u;
-    if (page === 0x01 && GD[u]) return GD[u];
+    if (page === 0x09) return t('hidButton') + ' ' + u;
+    if (page === 0x01 && GD[u]) return btnLabel(GD[u]);
     return '0x' + hx(page, 4) + ':0x' + hx(u, 2);
   }
   const ext = (x) => usageName(x >>> 16, x & 0xffff);
   function itemDesc(it) {
     const size = it.reportCount + '×' + it.reportSize + ' bit';
-    if (it.isConstant) return size + ' preenchimento';
+    if (it.isConstant) return size + ' ' + t('padding');
     let us = '';
     if (it.isRange) us = ext(it.usageMinimum) + ' … ' + ext(it.usageMaximum);
     else if (it.usages && it.usages.length) us = it.usages.map(ext).join(', ');
@@ -364,9 +593,9 @@ pre.desctext {
   function describe(cols, depth = 0, out = []) {
     for (const c of cols || []) {
       const pad = '  '.repeat(depth);
-      out.push(pad + 'coleção ' + usageName(c.usagePage, c.usage));
+      out.push(pad + t('collection') + ' ' + usageName(c.usagePage, c.usage));
       for (const r of c.inputReports || []) {
-        out.push(pad + '  entrada, report ' + r.reportId + ':');
+        out.push(pad + '  ' + t('inputReport', r.reportId));
         for (const it of r.items || []) out.push(pad + '    ' + itemDesc(it));
       }
       describe(c.children, depth + 1, out);
@@ -374,18 +603,32 @@ pre.desctext {
     return out;
   }
 
+  /* ---------- mensagens (guardadas por chave, para trocar de idioma) ---------- */
+  const statuses = {};
+  function setStatus(sel, msg, kind) {
+    statuses[sel] = msg ? { msg, kind } : null;
+    renderStatus(sel);
+  }
+  function msgText(msg) {
+    if (!msg) return '';
+    if (typeof msg === 'string') return t(msg);
+    return msg.parts.map((p) => (typeof p === 'string' ? t(p) : t(p.key, ...(p.args || [])))).join('');
+  }
+  function renderStatus(sel) {
+    const s = statuses[sel];
+    const el = $(sel);
+    el.textContent = s ? msgText(s.msg) : '';
+    el.className = 'status' + (s && s.kind ? ' ' + s.kind : '');
+  }
+  function renderStatuses() { for (const sel of Object.keys(statuses)) renderStatus(sel); }
+
   /* ---------- conexão ---------- */
   function errMsg(err) {
-    if (!err) return 'Erro desconhecido.';
-    if (err.name === 'NotFoundError') return 'Nenhum dispositivo escolhido.';
-    if (err.name === 'SecurityError') return 'O navegador bloqueou o acesso USB nesta página. Abra o link direto no Chrome ou no Edge do computador, e não dentro de outro aplicativo.';
-    if (err.name === 'NotAllowedError') return 'O navegador ou o sistema negou o acesso ao receptor. Feche outros programas que estejam usando o controle e tente de novo.';
-    return err.message || String(err);
-  }
-  function setStatus(sel, text, kind) {
-    const el = $(sel);
-    el.textContent = text || '';
-    el.className = 'status' + (kind ? ' ' + kind : '');
+    if (!err) return { key: 'errUnknown' };
+    if (err.name === 'NotFoundError') return { key: 'errNotFound' };
+    if (err.name === 'SecurityError') return { key: 'errSecurity' };
+    if (err.name === 'NotAllowedError') return { key: 'errNotAllowed' };
+    return { key: '{0}', args: [err.message || String(err)] };
   }
 
   async function pick(all) {
@@ -396,10 +639,10 @@ pre.desctext {
         filters: all ? [] : [{ usagePage: 0x01, usage: 0x04 }, { usagePage: 0x01, usage: 0x05 }]
       });
     } catch (err) {
-      setStatus('#connStatus', errMsg(err), 'bad');
+      setStatus('#connStatus', { parts: [errMsg(err)] }, 'bad');
       return;
     }
-    if (!devices || !devices.length) { setStatus('#connStatus', 'Nenhum dispositivo escolhido.'); return; }
+    if (!devices || !devices.length) { setStatus('#connStatus', 'errNotFound'); return; }
     const isPad = (d) => d.collections.some((c) => c.usagePage === 1 && (c.usage === 4 || c.usage === 5));
     await useDevice(devices.find(isPad) || devices[0]);
   }
@@ -422,16 +665,22 @@ pre.desctext {
   async function useDevice(d) {
     await dropDevice();
     try { if (!d.opened) await d.open(); }
-    catch (err) { setStatus('#connStatus', 'Não consegui abrir o receptor. ' + errMsg(err), 'bad'); renderAll(); return; }
+    catch (err) {
+      const e = errMsg(err);
+      setStatus('#connStatus', { parts: [{ key: 'openFail', args: [''] }, e] }, 'bad');
+      renderAll();
+      return;
+    }
     resetMapping();
     st.dev = d;
-    st.info = { name: d.productName || '(sem nome)', vid: d.vendorId, pid: d.productId, desc: describe(d.collections) };
+    st.info = { name: d.productName || '', vid: d.vendorId, pid: d.productId, cols: d.collections };
     d.addEventListener('inputreport', onReport);
     st.phase = 'baseline';
-    setStatus('#connStatus', 'Conectado. Aperte qualquer botão para conferir se chegam dados.', 'good');
-    setStatus('#baseStatus', '');
+    setStatus('#connStatus', 'connected', 'good');
+    setStatus('#baseStatus', null);
     renderAll();
   }
+  const devName = () => st.info.name || t('noName');
 
   function onReport(e) {
     const data = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength);
@@ -458,7 +707,7 @@ pre.desctext {
       if (e.device !== st.dev) return;
       st.dev = null;
       if (st.phase !== 'done') { resetMapping(); st.phase = 'connect'; }
-      setStatus('#connStatus', 'O receptor foi desconectado.', 'bad');
+      setStatus('#connStatus', 'unplugged', 'bad');
       renderAll();
     });
   }
@@ -475,14 +724,14 @@ pre.desctext {
     st.phase = 'baseline';
     st.cur = 0; st.results = {}; st.hat = null; st.currentBlock = null; st.primaryRid = null;
     $('#btnBaseline').disabled = true;
-    setStatus('#baseStatus', 'Gravando… não toque no controle.');
+    setStatus('#baseStatus', 'recording');
     renderAll();
     setTimeout(() => {
       const samples = st.sampling || new Map();
       st.sampling = null;
       for (const [rid, b] of st.latest) if (!samples.has(rid)) samples.set(rid, [b]);
       if (!samples.size) {
-        setStatus('#baseStatus', 'O receptor não mandou nenhum dado. Aperte e solte qualquer botão e grave de novo.', 'bad');
+        setStatus('#baseStatus', 'noData', 'bad');
         renderAll();
         return;
       }
@@ -505,10 +754,10 @@ pre.desctext {
       }
       st.phase = 'mapping';
       st.press = null; st.waitingRelease = false; st.releaseSince = null;
-      setStatus('#baseStatus',
-        'Repouso gravado: ' + len0 + ' bytes' +
-        (noisyCount ? ', ' + noisyCount + (noisyCount > 1 ? ' bytes oscilam sozinhos e serão ignorados.' : ' byte oscila sozinho e será ignorado.') : ', nenhum byte oscilando.'),
-        'good');
+      setStatus('#baseStatus', { parts: [
+        { key: 'restDone', args: [len0] },
+        noisyCount ? (noisyCount > 1 ? { key: 'restNoisyN', args: [noisyCount] } : 'restNoisy1') : 'restQuiet'
+      ] }, 'good');
       renderAll();
     }, 1500);
   }
@@ -630,19 +879,19 @@ pre.desctext {
   /* ---------- resultado ---------- */
   function ruleText(rule) {
     if (rule.type === 'hat') {
-      return 'byte ' + rule.byte + ' hat, nibble ' + (rule.shift ? 'alto' : 'baixo') + ', cima=' + rule.base + ', neutro=' + rule.neutral;
+      return t('ruleHat', rule.byte, t(rule.shift ? 'nibbleHigh' : 'nibbleLow'), rule.base, rule.neutral);
     }
     if (rule.type === 'axis') {
-      return 'byte ' + rule.byte + ' eixo ' + (rule.dir === 'low' ? 'baixo' : 'alto') + ' (' + hx(rule.idle) + ' -> ' + hx(rule.pressed) + ')';
+      return t('ruleAxis', rule.byte, t(rule.dir === 'low' ? 'axisLow' : 'axisHigh'), hx(rule.idle), hx(rule.pressed));
     }
     return 'byte ' + rule.byte + ' bits 0x' + hx(rule.mask) + '=0x' + hx(rule.value) + ' (' + hx(rule.idle) + ' -> ' + hx(rule.pressed) + ')';
   }
   function ruleShort(key, r) {
     if (!r) return '';
-    if (r.skipped) return 'pulado';
+    if (r.skipped) return t('skipped');
     const rule = (st.hat && DIRS.includes(key)) ? st.hat : r.rule;
-    if (rule.type === 'hat') return 'byte ' + rule.byte + ' · hat';
-    if (rule.type === 'axis') return 'byte ' + rule.byte + ' · eixo ' + hx(rule.idle) + '→' + hx(rule.pressed);
+    if (rule.type === 'hat') return 'byte ' + rule.byte + ' · ' + t('hat');
+    if (rule.type === 'axis') return 'byte ' + rule.byte + ' · ' + t('axis') + ' ' + hx(rule.idle) + '→' + hx(rule.pressed);
     return 'byte ' + rule.byte + ' · ' + hx(rule.idle) + '→' + hx(rule.pressed);
   }
 
@@ -650,27 +899,28 @@ pre.desctext {
     const rid = st.primaryRid ?? (st.baseline ? [...st.baseline.keys()][0] : 0);
     const base = st.baseline && st.baseline.get(rid);
     const noisy = st.noisy && st.noisy.get(rid);
+    const field = (k) => t(k).padEnd(10);
     const L = [];
-    L.push('== Controle ' + (st.done.length + 1) + ': ' + st.info.name + ' ==');
-    L.push('vid:pid   0x' + hx(st.info.vid, 4) + ':0x' + hx(st.info.pid, 4));
-    L.push('perfil    ' + PROFILES[st.profile].label);
-    L.push('report    ' + (rid ? 'ID ' + rid + ' (byte 0 = ID)' : 'sem ID') + ', ' + (base ? base.length : '?') + ' bytes');
-    if (base) L.push('repouso   ' + hexStr(base));
-    L.push('oscilam   ' + (noisy && noisy.size ? [...noisy].join(', ') : 'nenhum'));
+    L.push(t('blkController', st.done.length + 1, devName()));
+    L.push('vid:pid'.padEnd(10) + '0x' + hx(st.info.vid, 4) + ':0x' + hx(st.info.pid, 4));
+    L.push(field('blkProfile') + PROFILES[st.profile].label);
+    L.push(field('blkReport') + (rid ? t('blkRid', rid) : t('blkNoRid')) + ', ' + (base ? base.length : '?') + ' bytes');
+    if (base) L.push(field('blkRest') + hexStr(base));
+    L.push(field('blkNoisy') + (noisy && noisy.size ? [...noisy].join(', ') : t('blkNone')));
     if (st.baseline && st.baseline.size > 1) {
       const others = [...st.baseline.keys()].filter((r) => r !== rid).map((r) => 'ID ' + r + ': ' + hexStr(st.baseline.get(r)));
-      L.push('outros    ' + others.join(' | '));
+      L.push(field('blkOthers') + others.join(' | '));
     }
-    L.push('botões:');
+    L.push(t('blkButtons'));
     for (const [key, label] of buttons()) {
       const r = st.results[key];
-      const name = (label.replace(/ \(.*\)$/, '') + ':').padEnd(10);
-      if (!r || r.skipped) { L.push('  ' + name + 'pulado'); continue; }
+      const name = (btnLabel(label).replace(/ \(.*\)$/, '') + ':').padEnd(10);
+      if (!r || r.skipped) { L.push('  ' + name + t('skipped')); continue; }
       const rule = (st.hat && DIRS.includes(key)) ? st.hat : r.rule;
       L.push('  ' + name + ruleText(rule) + '  | ' + r.raw + (r.rid !== rid ? ' (report ' + r.rid + ')' : ''));
     }
-    L.push('descritor:');
-    for (const line of st.info.desc) L.push('  ' + line);
+    L.push(t('blkDesc'));
+    for (const line of describe(st.info.cols)) L.push('  ' + line);
     return L.join('\n');
   }
 
@@ -694,10 +944,10 @@ pre.desctext {
     const ta = $('#out');
     try {
       await navigator.clipboard.writeText(text);
-      setStatus('#copyStatus', 'Copiado. Agora é só colar na mensagem para quem pediu o teste.', 'good');
+      setStatus('#copyStatus', 'copied', 'good');
     } catch (e) {
       ta.focus(); ta.select();
-      setStatus('#copyStatus', 'Selecionei o texto. Use Ctrl+C para copiar.');
+      setStatus('#copyStatus', 'selected');
     }
   }
 
@@ -706,9 +956,9 @@ pre.desctext {
     await dropDevice();
     resetMapping();
     st.phase = 'connect';
-    setStatus('#connStatus', 'Plugue o próximo receptor e toque em Escolher receptor.');
-    setStatus('#baseStatus', '');
-    setStatus('#copyStatus', '');
+    setStatus('#connStatus', 'nextPlug');
+    setStatus('#baseStatus', null);
+    setStatus('#copyStatus', null);
     renderAll();
   }
 
@@ -717,7 +967,7 @@ pre.desctext {
     if (st.phase === 'done') st.phase = st.dev ? 'mapping' : 'connect';
     if (st.phase === 'mapping') { st.cur = 0; st.results = {}; st.hat = null; }
     save();
-    setStatus('#copyStatus', 'Resultados apagados.');
+    setStatus('#copyStatus', 'cleared');
     renderAll();
   }
 
@@ -735,22 +985,22 @@ pre.desctext {
     const cap = $('#liveCaption');
     let bytes, base = null, noisy = null, rid = 0;
     if (!st.dev) {
-      tag.textContent = 'Exemplo'; tag.className = 'tag';
+      tag.textContent = t('tagExample'); tag.className = 'tag';
       bytes = EXAMPLE.pressed; base = EXAMPLE.idle; noisy = new Set();
-      cap.textContent = 'Exemplo de um controle genérico com o botão A apertado: o byte 5 sai de 0f para 2f. Conecte um receptor para ver o seu.';
+      cap.textContent = t('liveExample');
     } else if (!st.latest.size) {
-      tag.textContent = 'Ao vivo'; tag.className = 'tag live-on';
+      tag.textContent = t('tagLive'); tag.className = 'tag live-on';
       box.innerHTML = '';
-      cap.textContent = 'Conectado, mas nada chegou ainda. Aperte qualquer botão do controle.';
+      cap.textContent = t('liveNothing');
       return;
     } else {
-      tag.textContent = 'Ao vivo'; tag.className = 'tag live-on';
+      tag.textContent = t('tagLive'); tag.className = 'tag live-on';
       rid = (st.primaryRid != null && st.latest.has(st.primaryRid)) ? st.primaryRid : st.lastRid;
       bytes = st.latest.get(rid);
       base = st.baseline ? (st.baseline.get(rid) || null) : null;
       noisy = st.noisy ? (st.noisy.get(rid) || null) : null;
-      cap.textContent = (rid ? 'Report ID ' + rid + ' (o byte 0 é o ID)' : 'Report sem ID') + ' · ' + bytes.length + ' bytes · ' +
-        (base ? 'em laranja, o que mudou em relação ao repouso.' : 'grave o repouso para destacar o que muda.');
+      cap.textContent = (rid ? t('liveRid', rid) : t('liveNoRid')) + ' · ' + bytes.length + ' bytes · ' +
+        (base ? t('liveDiff') : t('liveNoBase'));
     }
     let html = '';
     for (let i = 0; i < bytes.length; i++) {
@@ -771,8 +1021,8 @@ pre.desctext {
       if (r && r.skipped) cls = 'skip';
       else if (r) cls = 'ok';
       else if (st.phase === 'mapping' && idx === st.cur) cls = 'cur';
-      const right = r ? ruleShort(key, r) : (cls === 'cur' ? 'agora' : '');
-      html += '<li class="' + cls + '"><span class="k">' + label + '</span><span class="r">' + right + '</span></li>';
+      const right = r ? ruleShort(key, r) : (cls === 'cur' ? t('now') : '');
+      html += '<li class="' + cls + '"><span class="k">' + btnLabel(label) + '</span><span class="r">' + right + '</span></li>';
     });
     ol.innerHTML = html;
   }
@@ -782,15 +1032,15 @@ pre.desctext {
     const verb = $('#promptVerb'), key = $('#promptKey'), count = $('#promptCount');
     p.classList.remove('release');
     const total = buttons().length;
-    if (st.phase === 'connect') { verb.textContent = 'Aguardando'; key.textContent = 'Conecte o receptor'; count.textContent = ''; }
-    else if (st.phase === 'baseline') { verb.textContent = 'Aguardando'; key.textContent = 'Grave o repouso'; count.textContent = ''; }
+    if (st.phase === 'connect') { verb.textContent = t('waiting'); key.textContent = t('connectIt'); count.textContent = ''; }
+    else if (st.phase === 'baseline') { verb.textContent = t('waiting'); key.textContent = t('recordIt'); count.textContent = ''; }
     else if (st.phase === 'mapping') {
-      const label = buttons()[st.cur][1];
-      if (st.waitingRelease) { verb.textContent = 'Registrado'; key.textContent = 'Solte ' + label; p.classList.add('release'); }
-      else { verb.textContent = 'Aperte e solte'; key.textContent = label; }
-      count.textContent = (st.cur + 1) + ' de ' + total;
+      const label = btnLabel(buttons()[st.cur][1]);
+      if (st.waitingRelease) { verb.textContent = t('registered'); key.textContent = t('release', label); p.classList.add('release'); }
+      else { verb.textContent = t('pressRelease'); key.textContent = label; }
+      count.textContent = t('count', st.cur + 1, total);
     } else {
-      verb.textContent = 'Pronto'; key.textContent = 'Todos os botões lidos'; count.textContent = total + ' de ' + total;
+      verb.textContent = t('done'); key.textContent = t('allRead'); count.textContent = t('count', total, total);
     }
   }
 
@@ -806,14 +1056,17 @@ pre.desctext {
     stepClass('#s1', st.dev ? 'done' : 'active');
     $('#devCard').hidden = !st.dev;
     if (st.dev) {
-      $('#devName').textContent = st.info.name;
+      $('#devName').textContent = devName();
       $('#devIds').textContent = '0x' + hx(st.info.vid, 4) + ':0x' + hx(st.info.pid, 4);
-      $('#descText').textContent = st.info.desc.length ? st.info.desc.join('\n') : 'O receptor não informou coleções.';
+      const desc = describe(st.info.cols);
+      $('#descText').textContent = desc.length ? desc.join('\n') : t('descNone');
+    } else {
+      $('#descText').textContent = t('descEmpty');
     }
     // passo 2
     stepClass('#s2', !st.dev ? 'locked' : (st.baseline ? 'done' : 'active'));
     $('#btnBaseline').disabled = !st.dev || !!st.sampling;
-    $('#btnBaseline').textContent = st.baseline ? 'Gravar repouso de novo' : 'Gravar repouso';
+    $('#btnBaseline').textContent = t(st.baseline ? 'btnBaselineAgain' : 'btnBaseline');
     // passo 3
     stepClass('#s3', ph === 'mapping' ? 'active' : (ph === 'done' ? 'done' : 'locked'));
     const mapping = ph === 'mapping';
@@ -841,7 +1094,7 @@ pre.desctext {
   $('#btnDisconnect').addEventListener('click', async () => {
     await dropDevice();
     if (st.phase !== 'done') { resetMapping(); st.phase = 'connect'; }
-    setStatus('#connStatus', 'Desconectado.');
+    setStatus('#connStatus', 'disconnected');
     renderAll();
   });
   $('#btnBaseline').addEventListener('click', startBaseline);
@@ -858,6 +1111,9 @@ pre.desctext {
       renderAll();
     });
   });
+  document.querySelectorAll('input[name="lang"]').forEach((el) => {
+    el.addEventListener('change', () => { if (el.checked) setLang(el.value, true); });
+  });
 
   if (!('hid' in navigator)) {
     $('#unsupported').hidden = false;
@@ -865,6 +1121,8 @@ pre.desctext {
     $('#btnPickAll').disabled = true;
   }
   load();
+  lang = pickLang();
+  applyStatic();
   renderAll();
 })();
 </script>
