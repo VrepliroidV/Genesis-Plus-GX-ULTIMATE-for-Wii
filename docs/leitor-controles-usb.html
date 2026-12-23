@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leitor de Controles USB</title>
+<meta name="description" content="Lê o ID de um controle USB ou receptor 2.4 GHz e qual byte cada botão muda, para configurar o controle no Genesis Plus GX ULTIMATE e no Snes9x GX ULTIMATE (Wii).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: bancada de teste. Passos numerados à esquerda, relatório USB ao vivo à direita; uma coluna em telas estreitas. */
+:root {
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --sunk: #e6eaef;
+  --ink: #141b24;
+  --muted: #56636f;
+  --line: #cfd6de;
+  --accent: #1f56c4;
+  --accent-ink: #ffffff;
+  --hot: #b75f0c;
+  --hot-bg: #fbe5cf;
+  --ok: #1f7444;
+  --ok-bg: #dbefe3;
+  --warn-bg: #fff1d0;
+  --warn-ink: #6e4a00;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1319; --surface: #151c25; --sunk: #0b1016; --ink: #e2e8ef; --muted: #93a0ae;
+    --line: #2a3644; --accent: #7aa2ff; --accent-ink: #0b1220; --hot: #f2a24c; --hot-bg: #3a2612;
+    --ok: #5cc489; --ok-bg: #12301f; --warn-bg: #332811; --warn-ink: #f1c66b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1319; --surface: #151c25; --sunk: #0b1016; --ink: #e2e8ef; --muted: #93a0ae;
+  --line: #2a3644; --accent: #7aa2ff; --accent-ink: #0b1220; --hot: #f2a24c; --hot-bg: #3a2612;
+  --ok: #5cc489; --ok-bg: #12301f; --warn-bg: #332811; --warn-ink: #f1c66b;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+[hidden] { display: none !important; }
+
+.wrap {
+  max-width: 1120px; margin: 0 auto;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 22px;
+}
+.top { display: grid; gap: 6px; }
+.top h1 { margin: 0; font: 600 32px/1.1 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 64ch; }
+
+.notice { border-radius: 8px; padding: 12px 14px; background: var(--warn-bg); color: var(--warn-ink); max-width: 72ch; }
+.notice strong { font-weight: 600; }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 22px; align-items: start; }
+@media (max-width: 920px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.steps { display: grid; gap: 14px; min-width: 0; }
+.step {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 18px; display: grid; gap: 12px; min-width: 0;
+}
+.step.locked { opacity: 0.55; }
+.step h2 { display: flex; align-items: center; gap: 10px; margin: 0; font: 600 19px/1.2 var(--display); }
+.n {
+  flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  border: 1.5px solid var(--line); font: 500 13px/1 var(--mono); color: var(--muted);
+}
+.step.active .n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.step.done .n { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.step p { margin: 0; max-width: 64ch; }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button {
+  font: 500 14px/1 var(--body); border-radius: 7px; padding: 10px 14px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.small { padding: 7px 10px; font-size: 13px; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:focus-visible, summary:focus-visible, textarea:focus-visible, .seg input:focus-visible + span {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+.status { margin: 0; font-size: 14px; color: var(--muted); min-height: 1.5em; }
+.status.good { color: var(--ok); }
+.status.bad { color: var(--hot); }
+
+.devcard {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: start;
+  border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: var(--sunk);
+}
+.devcard .devname { font-weight: 600; overflow-wrap: anywhere; }
+.devcard dl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; }
+.devcard dt, .label {
+  font: 500 11px/1.4 var(--body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+}
+.devcard dd { margin: 0; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+details.help summary, details.desc summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+details.help ul { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; max-width: 64ch; }
+code { font: 13px var(--mono); background: var(--sunk); padding: 1px 5px; border-radius: 4px; }
+
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: block; padding: 8px 14px; font-size: 14px; font-weight: 500; }
+.seg label + label span { border-left: 1px solid var(--line); }
+.seg input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.seg input:disabled + span { opacity: 0.5; }
+
+.prompt {
+  border: 1px dashed var(--line); border-radius: 8px; padding: 16px; background: var(--sunk);
+  display: grid; gap: 4px;
+}
+.prompt .verb { font: 500 12px/1.4 var(--body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.prompt .key { font: 600 30px/1.1 var(--display); }
+.prompt.release .key { color: var(--hot); }
+.prompt .count { font: 12px var(--mono); color: var(--muted); }
+
+textarea {
+  width: 100%; min-height: 230px; resize: vertical; white-space: pre; overflow: auto;
+  font: 12.5px/1.5 var(--mono); color: var(--ink); background: var(--sunk);
+  border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+}
+
+.live {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px;
+  display: grid; gap: 14px; min-width: 0; position: sticky; top: 16px;
+}
+@media (max-width: 920px) { .live { position: static; } }
+.livehead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.live h2 { margin: 0; font: 600 19px/1.2 var(--display); }
+.live h3 { margin: 0; font: 600 15px/1.2 var(--display); }
+.tag {
+  font: 500 11px/1 var(--body); text-transform: uppercase; letter-spacing: 0.08em;
+  padding: 5px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted);
+}
+.tag.live-on { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+.caption { margin: 0; font-size: 13.5px; color: var(--muted); }
+a { color: var(--accent); }
+
+.bytes { display: flex; flex-wrap: wrap; gap: 6px; }
+.b {
+  width: 46px; display: grid; justify-items: center; padding: 4px 0 6px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--sunk);
+}
+.b .i { font: 500 10px/1.3 var(--mono); color: var(--muted); }
+.b .v { font: 500 18px/1.2 var(--mono); }
+.b.diff { background: var(--hot-bg); border-color: var(--hot); }
+.b.diff .v { color: var(--hot); }
+.b.noisy { border-style: dashed; }
+.b.noisy .v { color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .b { transition: background-color 80ms linear; } }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); background: var(--sunk); }
+.sw.diff { background: var(--hot-bg); border-color: var(--hot); }
+.sw.noisy { border-style: dashed; }
+
+.btnlist {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px;
+}
+.btnlist li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; min-width: 0;
+}
+.btnlist .k { font-weight: 500; white-space: nowrap; }
+.btnlist .r { font: 12px var(--mono); color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.btnlist li.cur { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.btnlist li.ok .r { color: var(--ok); }
+.btnlist li.skip .k { color: var(--muted); }
+
+pre.desctext {
+  margin: 8px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto;
+  font: 12px/1.5 var(--mono); background: var(--sunk); border-radius: 8px; border: 1px solid var(--line);
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Leitor de Controles USB</h1>
+    <p class="lede">Mostra o ID do receptor 2.4 GHz e qual byte cada botão muda. Com esse resultado dá para fazer o controle funcionar no Genesis Plus GX ULTIMATE e no Snes9x GX ULTIMATE, no Wii.</p>
+  </header>
+
+  <div id="unsupported" class="notice" hidden>
+    <strong>Este navegador não dá acesso a dispositivos USB.</strong>
+    Abra esta página no computador, no Chrome ou no Edge. Pelo celular, no Firefox ou no Safari não funciona.
+  </div>
+
+  <main class="grid">
+    <div class="steps">
+      <section class="step active" id="s1">
+        <h2><span class="n">1</span>Conectar o receptor</h2>
+        <p>Plugue o receptor na USB do computador e ligue o controle até ele parear.</p>
+        <div class="row">
+          <button id="btnPick" class="primary" type="button">Escolher receptor</button>
+          <button id="btnPickAll" type="button">Mostrar todos os dispositivos</button>
+        </div>
+        <div id="devCard" class="devcard" hidden>
+          <div>
+            <div class="label">Dispositivo</div>
+            <div id="devName" class="devname"></div>
+          </div>
+          <button id="btnDisconnect" class="small" type="button">Desconectar</button>
+          <dl>
+            <div><dt>VID:PID</dt><dd id="devIds" class="mono"></dd></div>
+            <div><dt>Relatórios/s</dt><dd id="devRate" class="mono">0</dd></div>
+          </dl>
+        </div>
+        <p id="connStatus" class="status" aria-live="polite"></p>
+        <details class="help">
+          <summary>O receptor não aparece na lista?</summary>
+          <ul>
+            <li>Confira se o controle está ligado e pareado com o receptor (luz fixa, sem piscar).</li>
+            <li>Tente <strong>Mostrar todos os dispositivos</strong>.</li>
+            <li>Alguns receptores entram no modo Xbox 360 no Windows, e esse modo não aparece aqui. Abra o Gerenciador de Dispositivos, clique duas vezes no receptor, vá em <em>Detalhes</em> e escolha <em>IDs de hardware</em>. Mande essa linha (a que tem <code>VID_xxxx&amp;PID_xxxx</code>) para quem pediu o teste.</li>
+          </ul>
+        </details>
+      </section>
+
+      <section class="step locked" id="s2">
+        <h2><span class="n">2</span>Gravar o repouso</h2>
+        <p>Deixe o controle ligado sem apertar nada. A página grava 1,5 segundo de leitura para saber como é o controle parado.</p>
+        <div class="row">
+          <button id="btnBaseline" class="primary" type="button" disabled>Gravar repouso</button>
+        </div>
+        <p id="baseStatus" class="status" aria-live="polite"></p>
+      </section>
+
+      <section class="step locked" id="s3">
+        <h2><span class="n">3</span>Apertar os botões</h2>
+        <p>Escolha o tipo de controle. Depois aperte e solte cada botão que aparecer, um de cada vez.</p>
+        <div class="seg" role="radiogroup" aria-label="Tipo de controle">
+          <label><input type="radio" name="profile" id="profSnes" value="snes" checked><span>SNES</span></label>
+          <label><input type="radio" name="profile" id="profMd" value="md"><span>Mega Drive</span></label>
+        </div>
+        <div id="prompt" class="prompt" aria-live="assertive">
+          <span class="verb" id="promptVerb">Aguardando</span>
+          <span class="key" id="promptKey">Conecte o receptor</span>
+          <span class="count" id="promptCount"></span>
+        </div>
+        <div class="row">
+          <button id="btnSkip" type="button" disabled>Pular este botão</button>
+          <button id="btnBack" type="button" disabled>Voltar um</button>
+          <button id="btnRestart" type="button" disabled>Recomeçar botões</button>
+        </div>
+      </section>
+
+      <section class="step locked" id="s4">
+        <h2><span class="n">4</span>Copiar o resultado</h2>
+        <p>Copie o texto abaixo e mande para quem pediu o teste. Para o segundo controle, toque em <strong>Mapear outro controle</strong>; os dois ficam no mesmo texto.</p>
+        <textarea id="out" readonly spellcheck="false" aria-label="Resultado" placeholder="O resultado aparece aqui quando você terminar os botões."></textarea>
+        <div class="row">
+          <button id="btnCopy" class="primary" type="button" disabled>Copiar resultado</button>
+          <button id="btnNext" type="button" disabled>Mapear outro controle</button>
+          <button id="btnClear" class="small" type="button" disabled>Apagar resultados</button>
+        </div>
+        <p id="copyStatus" class="status" aria-live="polite"></p>
+      </section>
+    </div>
+
+    <aside class="live" aria-label="Relatório ao vivo">
+      <div class="livehead">
+        <h2>Relatório ao vivo</h2>
+        <span id="liveTag" class="tag">Exemplo</span>
+      </div>
+      <p id="liveCaption" class="caption"></p>
+      <div id="bytes" class="bytes"></div>
+      <div class="legend">
+        <span><i class="sw diff"></i>diferente do repouso</span>
+        <span><i class="sw noisy"></i>oscila sozinho (ignorado)</span>
+      </div>
+      <h3>Botões</h3>
+      <ol id="btnList" class="btnlist"></ol>
+      <details class="desc">
+        <summary>Descritor HID (avançado)</summary>
+        <pre id="descText" class="desctext">Conecte um receptor para ver como ele descreve os próprios dados.</pre>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="caption">
+    Ferramenta do <a href="https://github.com/VrepliroidV/GenesisPlusGX-ULTIMATE">Genesis Plus GX ULTIMATE</a>, de VrepliroidV (Repliroid do Futuro). Nada sai do seu computador: a página só lê o controle, e o resultado fica no seu navegador até você copiar.
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (s) => document.querySelector(s);
+  const hx = (n, w = 2) => (n >>> 0).toString(16).padStart(w, '0');
+  const hexStr = (b) => Array.from(b, (v) => hx(v)).join(' ');
+  const popcount = (n) => { let c = 0; while (n) { c += n & 1; n >>>= 1; } return c; };
+
+  const PROFILES = {
+    snes: { label: 'SNES', buttons: [
+      ['up', 'Cima'], ['down', 'Baixo'], ['left', 'Esquerda'], ['right', 'Direita'],
+      ['b', 'B'], ['a', 'A'], ['y', 'Y'], ['x', 'X'], ['l', 'L'], ['r', 'R'],
+      ['select', 'Select'], ['start', 'Start']
+    ] },
+    md: { label: 'Mega Drive', buttons: [
+      ['up', 'Cima'], ['down', 'Baixo'], ['left', 'Esquerda'], ['right', 'Direita'],
+      ['a', 'A'], ['b', 'B'], ['c', 'C'], ['x', 'X'], ['y', 'Y'], ['z', 'Z'],
+      ['start', 'Start'], ['select', 'Select'], ['l', 'L (se tiver)'], ['r', 'R (se tiver)']
+    ] }
+  };
+  const DIRS = ['up', 'down', 'left', 'right'];
+  const EXAMPLE = {
+    idle:    [0x01, 0x7f, 0x7f, 0x7f, 0x7f, 0x0f, 0x00, 0x00],
+    pressed: [0x01, 0x7f, 0x7f, 0x7f, 0x7f, 0x2f, 0x00, 0x00]
+  };
+  const STORE_KEY = 'leitor-controles-usb:resultados';
+
+  const st = {
+    dev: null, info: null,
+    latest: new Map(), lastRid: null, primaryRid: null,
+    count: 0, rate: 0,
+    baseline: null, noisy: null, sampling: null,
+    profile: 'snes', phase: 'connect',
+    cur: 0, results: {}, hat: null,
+    press: null, waitingRelease: false, releaseSince: null,
+    done: [], currentBlock: null
+  };
+
+  const buttons = () => PROFILES[st.profile].buttons;
+
+  /* ---------- descritor HID ---------- */
+  const GD = { 0x04: 'Joystick', 0x05: 'Gamepad', 0x30: 'X', 0x31: 'Y', 0x32: 'Z', 0x33: 'Rx', 0x34: 'Ry',
+    0x35: 'Rz', 0x36: 'Slider', 0x37: 'Dial', 0x38: 'Wheel', 0x39: 'Hat', 0x90: 'D-pad cima',
+    0x91: 'D-pad baixo', 0x92: 'D-pad direita', 0x93: 'D-pad esquerda' };
+  function usageName(page, u) {
+    if (page === 0x09) return 'botão ' + u;
+    if (page === 0x01 && GD[u]) return GD[u];
+    return '0x' + hx(page, 4) + ':0x' + hx(u, 2);
+  }
+  const ext = (x) => usageName(x >>> 16, x & 0xffff);
+  function itemDesc(it) {
+    const size = it.reportCount + '×' + it.reportSize + ' bit';
+    if (it.isConstant) return size + ' preenchimento';
+    let us = '';
+    if (it.isRange) us = ext(it.usageMinimum) + ' … ' + ext(it.usageMaximum);
+    else if (it.usages && it.usages.length) us = it.usages.map(ext).join(', ');
+    return size + ' ' + us + ' [' + it.logicalMinimum + '..' + it.logicalMaximum + ']' + (it.isArray ? ' array' : '');
+  }
+  function describe(cols, depth = 0, out = []) {
+    for (const c of cols || []) {
+      const pad = '  '.repeat(depth);
+      out.push(pad + 'coleção ' + usageName(c.usagePage, c.usage));
+      for (const r of c.inputReports || []) {
+        out.push(pad + '  entrada, report ' + r.reportId + ':');
+        for (const it of r.items || []) out.push(pad + '    ' + itemDesc(it));
+      }
+      describe(c.children, depth + 1, out);
+    }
+    return out;
+  }
+
+  /* ---------- conexão ---------- */
+  function errMsg(err) {
+    if (!err) return 'Erro desconhecido.';
+    if (err.name === 'NotFoundError') return 'Nenhum dispositivo escolhido.';
+    if (err.name === 'SecurityError') return 'O navegador bloqueou o acesso USB nesta página. Abra o link direto no Chrome ou no Edge do computador, e não dentro de outro aplicativo.';
+    if (err.name === 'NotAllowedError') return 'O navegador ou o sistema negou o acesso ao receptor. Feche outros programas que estejam usando o controle e tente de novo.';
+    return err.message || String(err);
+  }
+  function setStatus(sel, text, kind) {
+    const el = $(sel);
+    el.textContent = text || '';
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  async function pick(all) {
+    if (!('hid' in navigator)) return;
+    let devices;
+    try {
+      devices = await navigator.hid.requestDevice({
+        filters: all ? [] : [{ usagePage: 0x01, usage: 0x04 }, { usagePage: 0x01, usage: 0x05 }]
+      });
+    } catch (err) {
+      setStatus('#connStatus', errMsg(err), 'bad');
+      return;
+    }
+    if (!devices || !devices.length) { setStatus('#connStatus', 'Nenhum dispositivo escolhido.'); return; }
+    const isPad = (d) => d.collections.some((c) => c.usagePage === 1 && (c.usage === 4 || c.usage === 5));
+    await useDevice(devices.find(isPad) || devices[0]);
+  }
+
+  async function dropDevice() {
+    if (st.dev) {
+      st.dev.removeEventListener('inputreport', onReport);
+      try { await st.dev.close(); } catch (e) { /* já fechado */ }
+    }
+    st.dev = null;
+  }
+
+  function resetMapping() {
+    st.latest.clear(); st.lastRid = null; st.primaryRid = null;
+    st.baseline = null; st.noisy = null; st.sampling = null;
+    st.cur = 0; st.results = {}; st.hat = null; st.currentBlock = null;
+    st.press = null; st.waitingRelease = false; st.releaseSince = null;
+  }
+
+  async function useDevice(d) {
+    await dropDevice();
+    try { if (!d.opened) await d.open(); }
+    catch (err) { setStatus('#connStatus', 'Não consegui abrir o receptor. ' + errMsg(err), 'bad'); renderAll(); return; }
+    resetMapping();
+    st.dev = d;
+    st.info = { name: d.productName || '(sem nome)', vid: d.vendorId, pid: d.productId, desc: describe(d.collections) };
+    d.addEventListener('inputreport', onReport);
+    st.phase = 'baseline';
+    setStatus('#connStatus', 'Conectado. Aperte qualquer botão para conferir se chegam dados.', 'good');
+    setStatus('#baseStatus', '');
+    renderAll();
+  }
+
+  function onReport(e) {
+    const data = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength);
+    let bytes;
+    if (e.reportId) {
+      bytes = new Uint8Array(data.length + 1);
+      bytes[0] = e.reportId;
+      bytes.set(data, 1);
+    } else {
+      bytes = Uint8Array.from(data);
+    }
+    st.latest.set(e.reportId, bytes);
+    st.lastRid = e.reportId;
+    st.count++;
+    if (st.sampling) {
+      if (!st.sampling.has(e.reportId)) st.sampling.set(e.reportId, []);
+      st.sampling.get(e.reportId).push(bytes);
+    }
+    scheduleLive();
+  }
+
+  if ('hid' in navigator) {
+    navigator.hid.addEventListener('disconnect', (e) => {
+      if (e.device !== st.dev) return;
+      st.dev = null;
+      if (st.phase !== 'done') { resetMapping(); st.phase = 'connect'; }
+      setStatus('#connStatus', 'O receptor foi desconectado.', 'bad');
+      renderAll();
+    });
+  }
+
+  setInterval(() => {
+    st.rate = st.count; st.count = 0;
+    if (st.dev) $('#devRate').textContent = String(st.rate);
+  }, 1000);
+
+  /* ---------- repouso ---------- */
+  function startBaseline() {
+    if (!st.dev) return;
+    st.sampling = new Map();
+    st.phase = 'baseline';
+    st.cur = 0; st.results = {}; st.hat = null; st.currentBlock = null; st.primaryRid = null;
+    $('#btnBaseline').disabled = true;
+    setStatus('#baseStatus', 'Gravando… não toque no controle.');
+    renderAll();
+    setTimeout(() => {
+      const samples = st.sampling || new Map();
+      st.sampling = null;
+      for (const [rid, b] of st.latest) if (!samples.has(rid)) samples.set(rid, [b]);
+      if (!samples.size) {
+        setStatus('#baseStatus', 'O receptor não mandou nenhum dado. Aperte e solte qualquer botão e grave de novo.', 'bad');
+        renderAll();
+        return;
+      }
+      st.baseline = new Map(); st.noisy = new Map();
+      let noisyCount = 0, len0 = 0;
+      for (const [rid, list] of samples) {
+        const len = Math.max(...list.map((b) => b.length));
+        const base = new Uint8Array(len);
+        const noisy = new Set();
+        for (let i = 0; i < len; i++) {
+          const counts = new Map();
+          for (const b of list) { const v = b[i] ?? 0; counts.set(v, (counts.get(v) || 0) + 1); }
+          let best = 0, bc = -1;
+          for (const [v, c] of counts) if (c > bc) { best = v; bc = c; }
+          base[i] = best;
+          if (counts.size > 1) noisy.add(i);
+        }
+        st.baseline.set(rid, base); st.noisy.set(rid, noisy);
+        noisyCount += noisy.size; len0 = len0 || len;
+      }
+      st.phase = 'mapping';
+      st.press = null; st.waitingRelease = false; st.releaseSince = null;
+      setStatus('#baseStatus',
+        'Repouso gravado: ' + len0 + ' bytes' +
+        (noisyCount ? ', ' + noisyCount + (noisyCount > 1 ? ' bytes oscilam sozinhos e serão ignorados.' : ' byte oscila sozinho e será ignorado.') : ', nenhum byte oscilando.'),
+        'good');
+      renderAll();
+    }, 1500);
+  }
+
+  /* ---------- mapeamento ---------- */
+  function diffOf(rid, bytes) {
+    const base = st.baseline && st.baseline.get(rid);
+    if (!base) return null;
+    const noisy = st.noisy.get(rid);
+    const out = [];
+    const n = Math.min(base.length, bytes.length);
+    for (let i = 0; i < n; i++) {
+      if (!noisy.has(i) && bytes[i] !== base[i]) out.push({ i, idle: base[i], pressed: bytes[i] });
+    }
+    return out;
+  }
+  function currentDiff() {
+    for (const [rid, bytes] of st.latest) {
+      const d = diffOf(rid, bytes);
+      if (d && d.length) return { rid, bytes, d };
+    }
+    return null;
+  }
+
+  function deriveRule(d) {
+    const cands = d.map((x) => ({ ...x, changed: x.idle ^ x.pressed, bits: popcount(x.idle ^ x.pressed) }));
+    const axis = cands.find((c) => c.idle >= 0x70 && c.idle <= 0x90 && (c.pressed <= 0x30 || c.pressed >= 0xd0));
+    if (axis) {
+      return { type: 'axis', byte: axis.i, dir: axis.pressed < axis.idle ? 'low' : 'high', idle: axis.idle, pressed: axis.pressed };
+    }
+    cands.sort((a, b) => a.bits - b.bits || a.i - b.i);
+    const c = cands[0];
+    return { type: 'mask', byte: c.i, mask: c.changed, value: c.pressed & c.changed, idle: c.idle, pressed: c.pressed };
+  }
+
+  function detectHat(results) {
+    const order = ['up', 'right', 'down', 'left'];
+    const r = order.map((k) => results[k] && results[k].rule);
+    if (r.some((x) => !x || x.type !== 'mask')) return null;
+    const byte = r[0].byte;
+    if (r.some((x) => x.byte !== byte)) return null;
+    for (const shift of [0, 4]) {
+      const nib = 0x0f << shift;
+      if (!r.every((x) => (x.mask & ~nib) === 0)) continue;
+      const v = r.map((x) => (x.pressed >> shift) & 0x0f);
+      const base = v[0];
+      const okSeq = ((v[1] - base) & 7) === 2 && ((v[2] - base) & 7) === 4 && ((v[3] - base) & 7) === 6;
+      const inRange = v.every((n) => n >= base && n <= base + 7);
+      if (okSeq && inRange) return { type: 'hat', byte, shift, base, neutral: (r[0].idle >> shift) & 0x0f };
+    }
+    return null;
+  }
+
+  function record(f) {
+    const key = buttons()[st.cur][0];
+    st.results[key] = { rule: deriveRule(f.d), rid: f.rid, raw: hexStr(f.bytes) };
+    if (st.primaryRid == null) st.primaryRid = f.rid;
+  }
+
+  function advance() {
+    st.cur++;
+    if (st.cur >= buttons().length) finish();
+    renderAll();
+  }
+
+  function finish() {
+    st.phase = 'done';
+    st.hat = detectHat(st.results);
+    st.currentBlock = buildBlock();
+    save();
+  }
+
+  function tick() {
+    if (st.phase !== 'mapping' || !st.dev) return;
+    const now = performance.now();
+    const f = currentDiff();
+    if (!st.waitingRelease) {
+      if (!f) { st.press = null; return; }
+      const sig = f.rid + ':' + hexStr(f.bytes);
+      if (!st.press || st.press.sig !== sig) { st.press = { since: now, sig }; return; }
+      if (now - st.press.since >= 150) {
+        record(f);
+        st.waitingRelease = true; st.releaseSince = null;
+        renderAll();
+      }
+    } else {
+      if (f) { st.releaseSince = null; return; }
+      if (st.releaseSince == null) { st.releaseSince = now; return; }
+      if (now - st.releaseSince >= 120) {
+        st.waitingRelease = false; st.press = null;
+        advance();
+      }
+    }
+  }
+  setInterval(tick, 25);
+
+  function skip() {
+    if (st.phase !== 'mapping') return;
+    st.results[buttons()[st.cur][0]] = { skipped: true };
+    st.waitingRelease = false; st.press = null;
+    advance();
+  }
+  function back() {
+    if (st.phase === 'done') { st.phase = 'mapping'; st.cur = buttons().length; st.currentBlock = null; st.hat = null; save(); }
+    if (st.phase !== 'mapping') return;
+    st.waitingRelease = false; st.press = null;
+    if (st.cur > 0) st.cur--;
+    delete st.results[buttons()[st.cur][0]];
+    renderAll();
+  }
+  function restart() {
+    if (!st.baseline) return;
+    st.phase = 'mapping'; st.cur = 0; st.results = {}; st.hat = null; st.currentBlock = null; st.primaryRid = null;
+    st.waitingRelease = false; st.press = null;
+    save();
+    renderAll();
+  }
+
+  /* ---------- resultado ---------- */
+  function ruleText(rule) {
+    if (rule.type === 'hat') {
+      return 'byte ' + rule.byte + ' hat, nibble ' + (rule.shift ? 'alto' : 'baixo') + ', cima=' + rule.base + ', neutro=' + rule.neutral;
+    }
+    if (rule.type === 'axis') {
+      return 'byte ' + rule.byte + ' eixo ' + (rule.dir === 'low' ? 'baixo' : 'alto') + ' (' + hx(rule.idle) + ' -> ' + hx(rule.pressed) + ')';
+    }
+    return 'byte ' + rule.byte + ' bits 0x' + hx(rule.mask) + '=0x' + hx(rule.value) + ' (' + hx(rule.idle) + ' -> ' + hx(rule.pressed) + ')';
+  }
+  function ruleShort(key, r) {
+    if (!r) return '';
+    if (r.skipped) return 'pulado';
+    const rule = (st.hat && DIRS.includes(key)) ? st.hat : r.rule;
+    if (rule.type === 'hat') return 'byte ' + rule.byte + ' · hat';
+    if (rule.type === 'axis') return 'byte ' + rule.byte + ' · eixo ' + hx(rule.idle) + '→' + hx(rule.pressed);
+    return 'byte ' + rule.byte + ' · ' + hx(rule.idle) + '→' + hx(rule.pressed);
+  }
+
+  function buildBlock() {
+    const rid = st.primaryRid ?? (st.baseline ? [...st.baseline.keys()][0] : 0);
+    const base = st.baseline && st.baseline.get(rid);
+    const noisy = st.noisy && st.noisy.get(rid);
+    const L = [];
+    L.push('== Controle ' + (st.done.length + 1) + ': ' + st.info.name + ' ==');
+    L.push('vid:pid   0x' + hx(st.info.vid, 4) + ':0x' + hx(st.info.pid, 4));
+    L.push('perfil    ' + PROFILES[st.profile].label);
+    L.push('report    ' + (rid ? 'ID ' + rid + ' (byte 0 = ID)' : 'sem ID') + ', ' + (base ? base.length : '?') + ' bytes');
+    if (base) L.push('repouso   ' + hexStr(base));
+    L.push('oscilam   ' + (noisy && noisy.size ? [...noisy].join(', ') : 'nenhum'));
+    if (st.baseline && st.baseline.size > 1) {
+      const others = [...st.baseline.keys()].filter((r) => r !== rid).map((r) => 'ID ' + r + ': ' + hexStr(st.baseline.get(r)));
+      L.push('outros    ' + others.join(' | '));
+    }
+    L.push('botões:');
+    for (const [key, label] of buttons()) {
+      const r = st.results[key];
+      const name = (label.replace(/ \(.*\)$/, '') + ':').padEnd(10);
+      if (!r || r.skipped) { L.push('  ' + name + 'pulado'); continue; }
+      const rule = (st.hat && DIRS.includes(key)) ? st.hat : r.rule;
+      L.push('  ' + name + ruleText(rule) + '  | ' + r.raw + (r.rid !== rid ? ' (report ' + r.rid + ')' : ''));
+    }
+    L.push('descritor:');
+    for (const line of st.info.desc) L.push('  ' + line);
+    return L.join('\n');
+  }
+
+  function outputText() {
+    return [...st.done, st.currentBlock].filter(Boolean).join('\n\n');
+  }
+
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(st.done)); } catch (e) { /* sem armazenamento */ }
+  }
+  function load() {
+    try {
+      const v = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+      if (Array.isArray(v)) st.done = v.filter((x) => typeof x === 'string');
+    } catch (e) { st.done = []; }
+  }
+
+  async function copyOut() {
+    const text = outputText();
+    if (!text) return;
+    const ta = $('#out');
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('#copyStatus', 'Copiado. Agora é só colar na mensagem para quem pediu o teste.', 'good');
+    } catch (e) {
+      ta.focus(); ta.select();
+      setStatus('#copyStatus', 'Selecionei o texto. Use Ctrl+C para copiar.');
+    }
+  }
+
+  async function nextController() {
+    if (st.currentBlock) { st.done.push(st.currentBlock); st.currentBlock = null; save(); }
+    await dropDevice();
+    resetMapping();
+    st.phase = 'connect';
+    setStatus('#connStatus', 'Plugue o próximo receptor e toque em Escolher receptor.');
+    setStatus('#baseStatus', '');
+    setStatus('#copyStatus', '');
+    renderAll();
+  }
+
+  function clearAll() {
+    st.done = []; st.currentBlock = null;
+    if (st.phase === 'done') st.phase = st.dev ? 'mapping' : 'connect';
+    if (st.phase === 'mapping') { st.cur = 0; st.results = {}; st.hat = null; }
+    save();
+    setStatus('#copyStatus', 'Resultados apagados.');
+    renderAll();
+  }
+
+  /* ---------- tela ---------- */
+  let liveQueued = false;
+  function scheduleLive() {
+    if (liveQueued) return;
+    liveQueued = true;
+    requestAnimationFrame(() => { liveQueued = false; renderLive(); });
+  }
+
+  function renderLive() {
+    const box = $('#bytes');
+    const tag = $('#liveTag');
+    const cap = $('#liveCaption');
+    let bytes, base = null, noisy = null, rid = 0;
+    if (!st.dev) {
+      tag.textContent = 'Exemplo'; tag.className = 'tag';
+      bytes = EXAMPLE.pressed; base = EXAMPLE.idle; noisy = new Set();
+      cap.textContent = 'Exemplo de um controle genérico com o botão A apertado: o byte 5 sai de 0f para 2f. Conecte um receptor para ver o seu.';
+    } else if (!st.latest.size) {
+      tag.textContent = 'Ao vivo'; tag.className = 'tag live-on';
+      box.innerHTML = '';
+      cap.textContent = 'Conectado, mas nada chegou ainda. Aperte qualquer botão do controle.';
+      return;
+    } else {
+      tag.textContent = 'Ao vivo'; tag.className = 'tag live-on';
+      rid = (st.primaryRid != null && st.latest.has(st.primaryRid)) ? st.primaryRid : st.lastRid;
+      bytes = st.latest.get(rid);
+      base = st.baseline ? (st.baseline.get(rid) || null) : null;
+      noisy = st.noisy ? (st.noisy.get(rid) || null) : null;
+      cap.textContent = (rid ? 'Report ID ' + rid + ' (o byte 0 é o ID)' : 'Report sem ID') + ' · ' + bytes.length + ' bytes · ' +
+        (base ? 'em laranja, o que mudou em relação ao repouso.' : 'grave o repouso para destacar o que muda.');
+    }
+    let html = '';
+    for (let i = 0; i < bytes.length; i++) {
+      let cls = 'b';
+      if (noisy && noisy.has(i)) cls += ' noisy';
+      else if (base && i < base.length && bytes[i] !== base[i]) cls += ' diff';
+      html += '<div class="' + cls + '"><span class="i">' + (rid && i === 0 ? 'ID' : i) + '</span><span class="v">' + hx(bytes[i]) + '</span></div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderList() {
+    const ol = $('#btnList');
+    let html = '';
+    buttons().forEach(([key, label], idx) => {
+      const r = st.results[key];
+      let cls = '';
+      if (r && r.skipped) cls = 'skip';
+      else if (r) cls = 'ok';
+      else if (st.phase === 'mapping' && idx === st.cur) cls = 'cur';
+      const right = r ? ruleShort(key, r) : (cls === 'cur' ? 'agora' : '');
+      html += '<li class="' + cls + '"><span class="k">' + label + '</span><span class="r">' + right + '</span></li>';
+    });
+    ol.innerHTML = html;
+  }
+
+  function renderPrompt() {
+    const p = $('#prompt');
+    const verb = $('#promptVerb'), key = $('#promptKey'), count = $('#promptCount');
+    p.classList.remove('release');
+    const total = buttons().length;
+    if (st.phase === 'connect') { verb.textContent = 'Aguardando'; key.textContent = 'Conecte o receptor'; count.textContent = ''; }
+    else if (st.phase === 'baseline') { verb.textContent = 'Aguardando'; key.textContent = 'Grave o repouso'; count.textContent = ''; }
+    else if (st.phase === 'mapping') {
+      const label = buttons()[st.cur][1];
+      if (st.waitingRelease) { verb.textContent = 'Registrado'; key.textContent = 'Solte ' + label; p.classList.add('release'); }
+      else { verb.textContent = 'Aperte e solte'; key.textContent = label; }
+      count.textContent = (st.cur + 1) + ' de ' + total;
+    } else {
+      verb.textContent = 'Pronto'; key.textContent = 'Todos os botões lidos'; count.textContent = total + ' de ' + total;
+    }
+  }
+
+  function stepClass(id, state) {
+    const el = $(id);
+    el.classList.remove('active', 'done', 'locked');
+    el.classList.add(state);
+  }
+
+  function renderAll() {
+    const ph = st.phase;
+    // passo 1
+    stepClass('#s1', st.dev ? 'done' : 'active');
+    $('#devCard').hidden = !st.dev;
+    if (st.dev) {
+      $('#devName').textContent = st.info.name;
+      $('#devIds').textContent = '0x' + hx(st.info.vid, 4) + ':0x' + hx(st.info.pid, 4);
+      $('#descText').textContent = st.info.desc.length ? st.info.desc.join('\n') : 'O receptor não informou coleções.';
+    }
+    // passo 2
+    stepClass('#s2', !st.dev ? 'locked' : (st.baseline ? 'done' : 'active'));
+    $('#btnBaseline').disabled = !st.dev || !!st.sampling;
+    $('#btnBaseline').textContent = st.baseline ? 'Gravar repouso de novo' : 'Gravar repouso';
+    // passo 3
+    stepClass('#s3', ph === 'mapping' ? 'active' : (ph === 'done' ? 'done' : 'locked'));
+    const mapping = ph === 'mapping';
+    $('#btnSkip').disabled = !mapping;
+    $('#btnBack').disabled = !((mapping && st.cur > 0) || ph === 'done');
+    $('#btnRestart').disabled = !st.baseline;
+    const lockProfile = mapping && (st.cur > 0 || st.waitingRelease);
+    $('#profSnes').disabled = lockProfile || ph === 'done';
+    $('#profMd').disabled = lockProfile || ph === 'done';
+    // passo 4
+    const text = outputText();
+    stepClass('#s4', ph === 'done' ? 'active' : (text ? 'done' : 'locked'));
+    $('#out').value = text;
+    $('#btnCopy').disabled = !text;
+    $('#btnNext').disabled = ph !== 'done';
+    $('#btnClear').disabled = !text;
+    renderPrompt();
+    renderList();
+    renderLive();
+  }
+
+  /* ---------- eventos ---------- */
+  $('#btnPick').addEventListener('click', () => pick(false));
+  $('#btnPickAll').addEventListener('click', () => pick(true));
+  $('#btnDisconnect').addEventListener('click', async () => {
+    await dropDevice();
+    if (st.phase !== 'done') { resetMapping(); st.phase = 'connect'; }
+    setStatus('#connStatus', 'Desconectado.');
+    renderAll();
+  });
+  $('#btnBaseline').addEventListener('click', startBaseline);
+  $('#btnSkip').addEventListener('click', skip);
+  $('#btnBack').addEventListener('click', back);
+  $('#btnRestart').addEventListener('click', restart);
+  $('#btnCopy').addEventListener('click', copyOut);
+  $('#btnNext').addEventListener('click', nextController);
+  $('#btnClear').addEventListener('click', clearAll);
+  document.querySelectorAll('input[name="profile"]').forEach((el) => {
+    el.addEventListener('change', () => {
+      st.profile = el.value;
+      if (st.phase === 'mapping') { st.cur = 0; st.results = {}; st.hat = null; st.primaryRid = null; }
+      renderAll();
+    });
+  });
+
+  if (!('hid' in navigator)) {
+    $('#unsupported').hidden = false;
+    $('#btnPick').disabled = true;
+    $('#btnPickAll').disabled = true;
+  }
+  load();
+  renderAll();
+})();
+</script>
+</body>
+</html>
