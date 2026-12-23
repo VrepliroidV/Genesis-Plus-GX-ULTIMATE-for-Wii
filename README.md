@@ -4,6 +4,23 @@
 
 **Genesis Plus GX ULTIMATE** (VrepliroidV) é baseado no Genesis Plus GX 1.7.5 (Eke-Eke): jogos de 32X e de Sega CD 32X (emulados pelo PicoDrive), Paprium (com o chip do cartucho do Genesis Plus GX PUNCHiUM), controles USB do tipo Xbox 360 e receptores 2.4 GHz no Wii, molduras em PNG, Auto Crop, overclock automático, configurações por jogo e música no menu (pasta `genplusultimate/music`) com mini player. É um app separado (`apps/genplusultimate`, dados em `genplusultimate/`). Downloads em [Releases](../../releases).
 
+## Leitor de Controles USB / USB Controller Reader
+
+**[Abrir o Leitor de Controles USB](https://vrepliroidv.github.io/GenesisPlusGX-ULTIMATE/leitor-controles-usb.html?lang=pt)** · **[Open the USB Controller Reader](https://vrepliroidv.github.io/GenesisPlusGX-ULTIMATE/leitor-controles-usb.html?lang=en)**
+
+Seu controle USB ou receptor 2.4 GHz não funciona no Wii? Abra o leitor no
+computador, no Chrome ou no Edge, plugue o receptor e siga os passos: ele lê o
+ID do controle e o que cada botão faz, e salva o resultado em um arquivo .TXT.
+Mande esse arquivo numa [issue](../../issues) para o controle ser adicionado ao
+Genesis Plus GX ULTIMATE e ao Snes9x GX ULTIMATE. Nada sai do seu computador até você mandar o arquivo.
+
+Does your USB controller or 2.4 GHz receiver not work on the Wii? Open the
+reader on a computer, in Chrome or Edge, plug the receiver in and follow the
+steps: it reads the controller's ID and what each button does, and saves the
+result in a .TXT file. Send that file in an [issue](../../issues) so the
+controller can be added to Genesis Plus GX ULTIMATE and Snes9x GX ULTIMATE. Nothing leaves your computer
+until you send the file.
+
 The original Genesis Plus GX readme follows.
 
 ----
