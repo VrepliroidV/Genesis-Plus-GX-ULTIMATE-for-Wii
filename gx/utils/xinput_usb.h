@@ -20,7 +20,9 @@
  * 3. This notice may not be removed or altered from any source distribution.
  *
  * Drives wired Xbox 360 controllers and the many 2.4 GHz receivers that
- * present themselves as one (VID:PID 045e:028e, interface FF/5D/01).
+ * present themselves as one (VID:PID 045e:028e, interface FF/5D/01), and the
+ * HID controllers listed in xinput_usb.c (hid_pads):
+ *  - Microsoft SideWinder Game Pad USB (045e:0007)
  *
  *  - Several controllers at once. The first one plugged in is port 0
  *    (player 1), the next one port 1, and so on.
@@ -96,7 +98,8 @@ u32 XInput_ButtonsHeld(int port);
    have only gone from released to fully pressed: they are buttons. 6-button
    pads do that, like the Retroflag Classic Controller-M, which sends its
    shoulder buttons as LB (L) and LT (R), C as RT and Z as RB. False until a
-   trigger has been pressed. */
+   trigger has been pressed. Always true for the HID 6-button pads, which are
+   given with the same bits. */
 bool XInput_TriggersAsButtons(int port);
 
 /* Bit n is set when a controller is working on port n. */

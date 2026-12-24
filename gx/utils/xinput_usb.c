@@ -1,5 +1,5 @@
 /*
- * xinput_usb.c - Xbox 360 (XInput) USB controllers on the Nintendo Wii
+ * xinput_usb.c - Xbox 360 (XInput) and some HID USB controllers on the Nintendo Wii
  *
  * Copyright (c) 2026 VrepliroidV
  *
@@ -43,6 +43,12 @@
  * device is closed and opened again, as if the receiver had been plugged in
  * again. A device that cannot be opened, or whose descriptors IOS refuses, is
  * tried again a little later instead of being given up.
+ * HID controllers (class 3, not XInput) are on another IOS host. Only the ones
+ * listed in hid_pads are opened, by their VID:PID, each with a function that
+ * turns its report into XI_* bits; keyboards, mice and other pads are left
+ * alone. They need no start-up requests: IOS configures them, and they are read
+ * right away. Many only send a report when something changes.
+ *
  * Callbacks run in the IPC interrupt handler; they only copy data and set
  * flags. Closing and logging happen in XInput_Update() on the main thread.
  */
@@ -95,9 +101,18 @@
 #define XI_LOG_MAX_LINES     400
 #endif
 
+/* A HID controller: its ID and how to read its report */
+typedef struct
+{
+	u16 vid, pid;
+	u8 report_min;               /* bytes parse() needs */
+	u32 (*parse)(const u8 *b);   /* report -> XI_* bits */
+} XiHidPad;
+
 typedef struct
 {
 	bool active;
+	const XiHidPad *hid;    /* NULL: XInput */
 	u8 gen;                 /* changes on every attach, tags the callbacks */
 	s32 fd;
 	s32 device_id;
@@ -164,6 +179,7 @@ static bool have_signature = false;
 static u32 list_signature = 0;
 static u32 frames_to_scan = 0;
 static volatile u8 rescan_requested = 1;
+static s32 last_hid_id = 0;     /* the HID device closed last */
 static u8 reopens = 0;          /* devices opened again since a pad last sent reports */
 
 /* Vendors known to ship XInput devices. Anything else on the bus (USB drives,
@@ -417,6 +433,44 @@ static u32 parse_report(const u8 *b)
 	return bits;
 }
 
+/* Microsoft SideWinder Game Pad USB (10 buttons, no stick): 4 bytes, X and Y
+   of the D-pad from 00 to 7f with 3f in the middle, then A B C X Y Z L R from
+   bit 0, then Start and M (Mode). Given as the bits of the other 6-button pads,
+   see XInput_TriggersAsButtons: C is RT, Z is RB, L is LB and R is LT. */
+static u32 parse_sidewinder(const u8 *b)
+{
+	static const u32 map[8] = { XI_A, XI_B, XI_RT, XI_X, XI_Y, XI_RB, XI_LB, XI_LT };
+	u32 bits = 0;
+
+	if (b[0] < 0x20) bits |= XI_DPAD_LEFT;
+	else if (b[0] > 0x5F) bits |= XI_DPAD_RIGHT;
+	if (b[1] < 0x20) bits |= XI_DPAD_UP;
+	else if (b[1] > 0x5F) bits |= XI_DPAD_DOWN;
+
+	for (int i = 0; i < 8; i++)
+		if (b[2] & (1 << i))
+			bits |= map[i];
+	if (b[3] & 0x01) bits |= XI_START;
+	if (b[3] & 0x02) bits |= XI_BACK;
+
+	return bits;
+}
+
+/* The HID controllers known here. All of them are 6-button pads
+   (XInput_TriggersAsButtons). */
+static const XiHidPad hid_pads[] =
+{
+	{ 0x045e, 0x0007, 4, parse_sidewinder } /* Microsoft SideWinder Game Pad USB */
+};
+
+static const XiHidPad *find_hid_pad(u16 vid, u16 pid)
+{
+	for (unsigned i = 0; i < sizeof(hid_pads) / sizeof(hid_pads[0]); i++)
+		if (hid_pads[i].vid == vid && hid_pads[i].pid == pid)
+			return &hid_pads[i];
+	return NULL;
+}
+
 /* Remembers what the analog inputs of a pad look like: a pad without sticks
    whose triggers only go from released to fully pressed uses them as buttons
    (see XInput_TriggersAsButtons). */
@@ -466,10 +520,15 @@ static s32 read_cb(s32 result, void *usrdata)
 
 	/* Message type 0 is the input report. The others (LED state, rumble
 	   state, attach notices) are 3 bytes long and are skipped. */
-	if (result >= XI_REPORT_MIN && b[0] == 0x00)
+	if (p->hid ? (result >= p->hid->report_min) : (result >= XI_REPORT_MIN && b[0] == 0x00))
 	{
-		note_analog(p, b);
-		p->held = parse_report(b);
+		if (p->hid)
+			p->held = p->hid->parse(b);
+		else
+		{
+			note_analog(p, b);
+			p->held = parse_report(b);
+		}
 		if (p->reports == 0)
 		{
 			int n = result < (s32) sizeof(p->first_raw) ? result : (s32) sizeof(p->first_raw);
@@ -689,8 +748,9 @@ typedef struct
 } XiIface;
 
 /* Finds the XInput gamepad interface. For 045e:028e it also accepts a vendor
-   interface whose interrupt IN endpoint is 0x81, like many clones. */
-static bool find_interface(const usb_devdesc *dd, bool is_360_id, XiIface *out)
+   interface whose interrupt IN endpoint is 0x81, like many clones. For the
+   controllers of hid_pads, the HID interface. */
+static bool find_interface(const usb_devdesc *dd, bool is_360_id, bool is_hid, XiIface *out)
 {
 	if (dd->configurations == NULL)
 		return false;
@@ -744,10 +804,10 @@ static bool find_interface(const usb_devdesc *dd, bool is_360_id, XiIface *out)
 				f.ifproto == XI_IF_PROTOCOL;
 			bool clone = is_360_id && f.ifclass == XI_IF_CLASS && f.ep_in == 0x81;
 
-			if (signature || clone)
+			if (is_hid ? (f.ifclass == USB_CLASS_HID) : (signature || clone))
 			{
 				if (f.in_len == 0 || f.in_len > XI_BUF_SIZE)
-					f.in_len = 32;
+					f.in_len = is_hid ? 8 : 32;
 				*out = f;
 				return true;
 			}
@@ -756,7 +816,7 @@ static bool find_interface(const usb_devdesc *dd, bool is_360_id, XiIface *out)
 	return false;
 }
 
-static void try_attach(const usb_device_entry *e)
+static void try_attach(const usb_device_entry *e, const XiHidPad *hid)
 {
 	int idx = -1;
 	for (int i = 0; i < XI_MAX_PADS; i++)
@@ -799,7 +859,7 @@ static void try_attach(const usb_device_entry *e)
 
 	bool is_360_id = e->vid == 0x045e && e->pid == 0x028e;
 	XiIface f;
-	bool ok = find_interface(&dd, is_360_id, &f);
+	bool ok = find_interface(&dd, is_360_id, hid != NULL, &f);
 	USB_FreeDescriptors(&dd);
 
 	if (!ok)
@@ -824,7 +884,15 @@ static void try_attach(const usb_device_entry *e)
 	p->config = f.config;
 	p->port = (u8) free_port();
 	p->led_port = 0xFF;
+	p->hid = hid;
 	p->step = STEP_GETCFG;
+	if (hid && (fd >= 0x20 || fd < -1))
+	{
+		/* USBv5: IOS has configured it. Opened again (libogc's USB mouse
+		   driver opens and closes every HID device): the read left from
+		   before is cancelled first, or it would take the next report. */
+		p->step = (e->device_id == last_hid_id) ? STEP_CLEARHALT : STEP_READY;
+	}
 	p->active = true;
 	replug_needed = false;
 
@@ -847,6 +915,8 @@ static void close_pad(int idx, const char *why)
 	p->reading = 0;
 	IRQ_Restore(level);
 
+	if (p->hid)
+		last_hid_id = p->device_id;
 	s32 fd = p->fd;
 	if (!p->removed)
 		USB_CloseDevice(&fd);
@@ -926,6 +996,13 @@ static void run_startup(int idx)
 	/* while a sleeping pad's reads keep failing, only some rounds are logged */
 	bool talk = p->recoveries <= 3 || (p->errors % 20) == 0;
 	(void) talk;
+
+	if (p->hid && p->step == STEP_MAGIC)
+	{
+		/* that request is for XInput pads only */
+		p->step = STEP_READY;
+		return;
+	}
 
 	if (!p->step_sent)
 	{
@@ -1157,8 +1234,8 @@ static void scan_devices(void)
 	u8 count = 0;
 
 #ifdef XINPUT_USB_LOG
-	/* HID devices are on another IOS host and never opened here, but other
-	   drivers poll them; listing them helps when a device upsets those. */
+	/* HID devices are on another IOS host; the ones not in hid_pads are never
+	   opened here, but other drivers poll them; listing them helps when a device upsets those. */
 	{
 		static usb_device_entry hid[16];
 		static bool hid_have = false;
@@ -1195,6 +1272,17 @@ static void scan_devices(void)
 	}
 	if (count > XI_LIST_MAX)
 		count = XI_LIST_MAX;
+
+	/* the HID controllers known here, after the others */
+	static usb_device_entry hid_list[XI_LIST_MAX];
+	u8 first_hid = count;
+	u8 hid_count = 0;
+	if (USB_GetDeviceList(hid_list, XI_LIST_MAX, USB_CLASS_HID, &hid_count) >= 0)
+	{
+		for (int i = 0; i < hid_count && i < XI_LIST_MAX && count < XI_LIST_MAX; i++)
+			if (find_hid_pad(hid_list[i].vid, hid_list[i].pid))
+				list[count++] = hid_list[i];
+	}
 
 	u32 sig = signature_of(list, count);
 	if (!have_signature || sig != list_signature)
@@ -1238,11 +1326,12 @@ static void scan_devices(void)
 	for (int i = 0; i < count; i++)
 	{
 		const usb_device_entry *e = &list[i];
-		if (!known_vendor(e->vid))
+		const XiHidPad *hid = (i >= first_hid) ? find_hid_pad(e->vid, e->pid) : NULL;
+		if (!hid && !known_vendor(e->vid))
 			continue;
 		if (is_attached(e->device_id, e->vid, e->pid) || is_rejected(entry_key(e)) || is_deferred(entry_key(e)))
 			continue;
-		try_attach(e);
+		try_attach(e, hid);
 	}
 }
 
@@ -1294,7 +1383,7 @@ bool XInput_TriggersAsButtons(int port)
 	{
 		XiPad *p = &pads[i];
 		if (p->active && !p->removed && p->port == port && p->reports > 0)
-			return !p->stick_seen && p->trigger_full && !p->trigger_partial;
+			return p->hid || (!p->stick_seen && p->trigger_full && !p->trigger_partial);
 	}
 	return false;
 }
