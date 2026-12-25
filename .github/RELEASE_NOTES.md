@@ -1,4 +1,13 @@
-**Genesis Plus GX ULTIMATE 1.3.0**: emulador de Mega Drive / Genesis, Mega CD, **32X**, **Sega CD 32X**, Master System, Game Gear e SG-1000 para Wii, baseado no [Genesis Plus GX 1.7.5](https://github.com/ekeeke/Genesis-Plus-GX) (Eke-Eke). Os jogos de 32X rodam pelo [PicoDrive](https://github.com/irixxxx/picodrive) (notaz, irixxxx e outros). *English below.*
+**Genesis Plus GX ULTIMATE 1.3.1**: emulador de Mega Drive / Genesis, Mega CD, **32X**, **Sega CD 32X**, Master System, Game Gear e SG-1000 para Wii, baseado no [Genesis Plus GX 1.7.5](https://github.com/ekeeke/Genesis-Plus-GX) (Eke-Eke). Os jogos de 32X rodam pelo [PicoDrive](https://github.com/irixxxx/picodrive) (notaz, irixxxx e outros). *English below.*
+
+## Novidades da 1.3.1
+
+### Controle Microsoft SideWinder
+
+- O **Microsoft SideWinder Game Pad USB** (`045e:0007`) agora funciona, ligado direto na USB do Wii. Testado por quem pediu o suporte, com o controle de verdade.
+- A, B, C, X, Y, Z e Start são os mesmos do Mega Drive, e o **M** é o Mode. O **L** e o **R** também são Mode, a menos que você coloque outra tecla neles em **Keys Config**.
+- Nos menus, **C** confirma e **B** volta. **M + direcional para a direita** abre o menu do emulador.
+- Só esse modelo: outros SideWinder têm outro ID e ainda não são reconhecidos. Para pedir suporte a um controle USB, use o [Leitor de Controles USB](https://vrepliroidv.github.io/Genesis-Plus-GX-ULTIMATE-for-Wii/leitor-controles-usb.html?lang=pt) e mande o arquivo .TXT numa issue.
 
 ## Novidades da 1.3.0
 
@@ -102,7 +111,11 @@ Nos menus, o C confirma e o B volta. Em outros controles, os gatilhos e o botão
 
 ## English
 
-**Genesis Plus GX ULTIMATE 1.3.0**: Mega Drive / Genesis, Mega CD, **32X**, **Sega CD 32X**, Master System, Game Gear and SG-1000 emulator for Wii, based on Genesis Plus GX 1.7.5 (Eke-Eke). The 32X games run on [PicoDrive](https://github.com/irixxxx/picodrive) (notaz, irixxxx and others).
+**Genesis Plus GX ULTIMATE 1.3.1**: Mega Drive / Genesis, Mega CD, **32X**, **Sega CD 32X**, Master System, Game Gear and SG-1000 emulator for Wii, based on Genesis Plus GX 1.7.5 (Eke-Eke). The 32X games run on [PicoDrive](https://github.com/irixxxx/picodrive) (notaz, irixxxx and others).
+
+New in 1.3.1:
+
+- **Microsoft SideWinder Game Pad USB** (`045e:0007`) works, plugged into the Wii's USB port. Tested by the person who asked for it, with the real controller. A, B, C, X, Y, Z and Start are the ones of the Mega Drive, and **M** is Mode; **L** and **R** are Mode too, unless Keys Config puts another key on them. In the menus C confirms and B goes back; **M + D-pad right** opens the emulator's menu. Only this model: other SideWinder pads have another ID and are not recognized yet. To ask for a USB controller, use the [USB Controller Reader](https://vrepliroidv.github.io/Genesis-Plus-GX-ULTIMATE-for-Wii/leitor-controles-usb.html?lang=en) and send its .TXT file in an issue.
 
 New in 1.3.0:
 
