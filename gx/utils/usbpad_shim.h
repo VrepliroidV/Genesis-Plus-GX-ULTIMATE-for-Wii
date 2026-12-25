@@ -15,7 +15,8 @@
  *   Back -> Mode, Start -> Start, D-pad or left stick -> D-pad.
  *   Back + Right opens the menu.
  * On the 6-button pads whose triggers are buttons (Retroflag Classic
- * Controller-M: L = LB, R = LT, C = RT, Z = RB), only RT is C, and LB and LT
+ * Controller-M: L = LB, R = LT, C = RT, Z = RB; the Microsoft SideWinder Game
+ * Pad USB is given the same way), only RT is C, and LB and LT
  * are buttons of their own, PAD_USB_L and PAD_USB_R: in the game they are
  * Mode unless Keys Config puts a key on them, and they are never part of
  * another button (the menu combo is the Mode button + Right).
